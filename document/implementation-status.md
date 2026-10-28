@@ -242,6 +242,28 @@ Still pending — do not mark SESSION complete:
 
 The initial local migration deploy attempt failed with PostgreSQL `must be owner of table mfa_challenges` under the app role. Recovery was performed safely: marked that unapplied attempt rolled back, then applied the additive migration with the already-configured bootstrap role. No existing migration was edited.
 
+## MT — Pending (backend API slice delivered; module is not complete)
+
+Scope: `multi-tenancy-plan.md`, bounded by its execution amendment and the ownership table in `plan-execution-contract.md`. This pass implemented the backend organization/membership management surface only, per the explicit instruction not to change frontend files or work outside `mcp/`. `modules.md` intentionally remains Pending: the plan's frontend slice and dependent tenant/RBAC controls are not delivered by this backend-only work.
+
+Verified this pass (2026-10-28):
+
+- Added the `Invitation` Prisma model and additive migration `20261028130000_organization_invitations`. The raw invitation secret is a 256-bit random token returned once to the authenticated inviter; only its SHA-256 hash is stored. Invitations expire after seven days, are accepted once, and require a case-normalized email match to the authenticated user. Duplicate pending invitations are serialized per organization/email.
+- Added authenticated organization create/list/read/update/soft-deactivate endpoints, plus `/organizations/:id/switch`. Switching uses AUTH's existing session/MFA issuance path; the legacy `/auth/switch-org` remains available. Organization deactivation revokes that organization's active sessions, refresh tokens, and API keys.
+- Added organization member list/invite/role-update/removal and invitation-accept endpoints. Membership and organization access is checked against current database state; foreign organization/member identifiers return 404. Role changes/removals are serialized by an organization-scoped transaction lock; owner invitations are rejected, administrators cannot edit owners or assign OWNER, and removed members' organization sessions, refresh tokens, and created API keys are revoked.
+- Added organization-scoped API-key list/create/update/revoke endpoints by reusing AUTH's existing `ApiKeyService`; list output is masked and key creation returns the raw key only once. Key IDs are always paired with the organization ID in lookups.
+- The initial migration deploy under the runtime application role failed with PostgreSQL `permission denied for schema public` (P3018). Catalog inspection confirmed no invitations table or partial DDL existed. The failed attempt was marked rolled back, then the additive migration applied successfully using the already-configured bootstrap role; runtime-role permissions were not broadened.
+- Verification passed: `prisma:validate`, Prisma client generation, backend `lint`, `typecheck`, `build`, unit suite (`test:ci`: 26 suites / 112 tests), focused PostgreSQL integration suite (`multi-tenancy.integration.spec.ts`: 4 tests), and live boot/auth smoke checks (`GET /api/v1/organizations` and org API-key list both return 401 without credentials). No frontend files were changed.
+
+Still pending — do not mark MT complete:
+
+- **Frontend organization switcher/member/API-key UI** (plan P6): intentionally not implemented because the user requested backend-only work.
+- **Tenant-wide query isolation and cross-tenant resource enforcement**: TENANT/CTX/ISO/RLS own organization context, tenant-scoped queries and PostgreSQL RLS. This module's tests cover foreign organization/member/key IDs at the organization management boundary, not every future tenant resource.
+- **Centralized RBAC and durable audit events**: RBAC and AUDIT own shared permission evaluation and the append-only audit trail. Current owner/admin checks are local to organization-management operations; they are not a substitute for those modules.
+- **Invitation delivery**: EMAIL/JOBS own delivery. Until then, the single-use token is returned once to an authorized inviter for controlled manual delivery.
+- **Usage/plan limit endpoint and enforcement**: QUOTA/CAT own usage and effective entitlements; no placeholder limits were added here.
+- **Delivery-gate evidence**: the local additive migration was applied, but an isolated populated-database rollout/rollback rehearsal and staging/canary evidence remain outstanding.
+
 ## Remaining modules — Pending
 
 Use modules.md for module ownership and ordering. Installed auth libraries and identity tables do not constitute completed AUTH implementation. No subsequent module is marked complete.

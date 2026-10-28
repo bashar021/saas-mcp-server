@@ -7,6 +7,11 @@ import {
 } from "@nestjs/common";
 import type { MembershipRole, Prisma } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
+import {
+  ApiKeyService,
+  type CreatedApiKey,
+} from "../auth/api-key/api-key.service";
+import type { CreateApiKeyDto } from "../auth/api-key/dto/create-api-key.dto";
 import { generateOrgSlug } from "../auth/org-slug.util";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
 
@@ -14,7 +19,10 @@ const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly apiKeys: ApiKeyService,
+  ) {}
 
   async create(user: AuthenticatedUser, name: string) {
     const organization = await this.prisma.$transaction(async (tx) => {
@@ -85,25 +93,29 @@ export class OrganizationsService {
   }
 
   async update(user: AuthenticatedUser, organizationId: string, name: string) {
-    await this.requireManager(user, organizationId);
-    return this.prisma.organization.update({
-      where: { id: organizationId },
-      data: { name: name.trim() },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        plan: true,
-        status: true,
-        updatedAt: true,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireManager(user, organizationId, tx);
+      return tx.organization.update({
+        where: { id: organizationId },
+        data: { name: name.trim() },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          plan: true,
+          status: true,
+          updatedAt: true,
+        },
+      });
     });
   }
 
   async deactivate(user: AuthenticatedUser, organizationId: string) {
-    await this.requireOwner(user, organizationId);
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireOwner(user, organizationId, tx);
       const organization = await tx.organization.findFirst({
         where: { id: organizationId, status: "ACTIVE", deletedAt: null },
         select: { id: true },
@@ -124,6 +136,10 @@ export class OrganizationsService {
       await tx.apiKey.updateMany({
         where: { organizationId, revokedAt: null },
         data: { revokedAt: now },
+      });
+      await tx.invitation.updateMany({
+        where: { organizationId, acceptedAt: null, expiresAt: { gt: now } },
+        data: { expiresAt: now },
       });
     });
     return { id: organizationId, status: "DEACTIVATED" as const };
@@ -152,37 +168,46 @@ export class OrganizationsService {
     email: string,
     requestedRole: MembershipRole = "MEMBER",
   ) {
-    const actorMembership = await this.requireManager(actor, organizationId);
-    if (requestedRole === "OWNER") {
-      throw new ForbiddenException(
-        "Owner invitations are not supported; transfer ownership explicitly",
-      );
-    }
-    if (actorMembership.role === "ADMIN" && requestedRole === "ADMIN") {
-      throw new ForbiddenException("Only an owner can invite an administrator");
-    }
     const normalizedEmail = this.normalizeEmail(email);
-    const existingUser = await this.prisma.user.findUnique({
-      where: { normalizedEmail },
-      select: { id: true },
-    });
-    if (existingUser) {
-      const existingMembership = await this.prisma.membership.findUnique({
-        where: {
-          userId_organizationId: { userId: existingUser.id, organizationId },
-        },
-      });
-      if (existingMembership?.status === "ACTIVE") {
-        throw new ConflictException(
-          "This user is already an active organization member",
-        );
-      }
-    }
-
     const rawToken = randomBytes(32).toString("hex");
     const now = new Date();
     const invitation = await this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organizationId}:${normalizedEmail}`}, 0))::text`;
+      const actorMembership = await this.requireManager(
+        actor,
+        organizationId,
+        tx,
+      );
+      if (requestedRole === "OWNER") {
+        throw new ForbiddenException(
+          "Owner invitations are not supported; transfer ownership explicitly",
+        );
+      }
+      if (actorMembership.role === "ADMIN" && requestedRole === "ADMIN") {
+        throw new ForbiddenException(
+          "Only an owner can invite an administrator",
+        );
+      }
+      const existingUser = await tx.user.findUnique({
+        where: { normalizedEmail },
+        select: { id: true },
+      });
+      if (existingUser) {
+        const existingMembership = await tx.membership.findUnique({
+          where: {
+            userId_organizationId: {
+              userId: existingUser.id,
+              organizationId,
+            },
+          },
+        });
+        if (existingMembership?.status === "ACTIVE") {
+          throw new ConflictException(
+            "This user is already an active organization member",
+          );
+        }
+      }
       const pending = await tx.invitation.findFirst({
         where: {
           organizationId,
@@ -312,15 +337,19 @@ export class OrganizationsService {
     targetUserId: string,
     role: MembershipRole,
   ) {
-    const actorMembership = await this.requireManager(actor, organizationId);
     if (actor.userId === targetUserId)
       throw new ForbiddenException(
         "You cannot change your own organization role",
       );
-    if (actorMembership.role === "ADMIN" && role === "OWNER")
-      throw new ForbiddenException("Only an owner can assign the owner role");
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
+      const actorMembership = await this.requireManager(
+        actor,
+        organizationId,
+        tx,
+      );
+      if (actorMembership.role === "ADMIN" && role === "OWNER")
+        throw new ForbiddenException("Only an owner can assign the owner role");
       const target = await tx.membership.findUnique({
         where: {
           userId_organizationId: { userId: targetUserId, organizationId },
@@ -351,13 +380,17 @@ export class OrganizationsService {
     organizationId: string,
     targetUserId: string,
   ) {
-    const actorMembership = await this.requireManager(actor, organizationId);
     if (actor.userId === targetUserId)
       throw new ForbiddenException(
         "You cannot remove yourself from this organization",
       );
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
+      const actorMembership = await this.requireManager(
+        actor,
+        organizationId,
+        tx,
+      );
       const target = await tx.membership.findUnique({
         where: {
           userId_organizationId: { userId: targetUserId, organizationId },
@@ -405,11 +438,64 @@ export class OrganizationsService {
     });
   }
 
+  async listApiKeys(user: AuthenticatedUser, organizationId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireManager(user, organizationId, tx);
+      return this.apiKeys.list(organizationId, tx);
+    });
+  }
+
+  async createApiKey(
+    user: AuthenticatedUser,
+    organizationId: string,
+    input: CreateApiKeyDto,
+  ): Promise<CreatedApiKey> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireManager(user, organizationId, tx);
+      return this.apiKeys.create(
+        organizationId,
+        user.userId,
+        input.name,
+        input.permissions ?? [],
+        input.expiresAt,
+        tx,
+      );
+    });
+  }
+
+  async updateApiKey(
+    user: AuthenticatedUser,
+    organizationId: string,
+    keyId: string,
+    changes: { name?: string; permissions?: string[] },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireManager(user, organizationId, tx);
+      return this.apiKeys.update(organizationId, keyId, changes, tx);
+    });
+  }
+
+  async revokeApiKey(
+    user: AuthenticatedUser,
+    organizationId: string,
+    keyId: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireManager(user, organizationId, tx);
+      return this.apiKeys.revoke(organizationId, keyId, tx);
+    });
+  }
+
   private async requireActiveMembership(
     userId: string,
     organizationId: string,
+    client: Pick<Prisma.TransactionClient, "membership"> = this.prisma,
   ) {
-    const membership = await this.prisma.membership.findUnique({
+    const membership = await client.membership.findUnique({
       where: { userId_organizationId: { userId, organizationId } },
       include: { organization: { select: { status: true, deletedAt: true } } },
     });
@@ -427,20 +513,27 @@ export class OrganizationsService {
   private async requireManager(
     user: AuthenticatedUser,
     organizationId: string,
+    client: Pick<Prisma.TransactionClient, "membership"> = this.prisma,
   ) {
     const membership = await this.requireActiveMembership(
       user.userId,
       organizationId,
+      client,
     );
     if (membership.role !== "OWNER" && membership.role !== "ADMIN")
       throw new ForbiddenException("Organization administrator role required");
     return membership;
   }
 
-  private async requireOwner(user: AuthenticatedUser, organizationId: string) {
+  private async requireOwner(
+    user: AuthenticatedUser,
+    organizationId: string,
+    client: Pick<Prisma.TransactionClient, "membership"> = this.prisma,
+  ) {
     const membership = await this.requireActiveMembership(
       user.userId,
       organizationId,
+      client,
     );
     if (membership.role !== "OWNER")
       throw new ForbiddenException("Organization owner role required");

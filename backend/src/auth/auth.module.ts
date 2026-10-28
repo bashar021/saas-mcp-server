@@ -83,6 +83,12 @@ import { SsoService } from "./sso/sso.service";
     OAuthService,
     SsoService,
   ],
-  exports: [JwtVerificationService, TokenService, AuthService, DeviceFingerprintService],
+  exports: [
+    JwtVerificationService,
+    TokenService,
+    AuthService,
+    DeviceFingerprintService,
+    ApiKeyService,
+  ],
 })
 export class AuthModule {}

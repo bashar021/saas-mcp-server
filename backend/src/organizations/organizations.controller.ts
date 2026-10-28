@@ -16,6 +16,7 @@ import {
 import { ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { AuthService } from "../auth/auth.service";
+import { CreateApiKeyDto } from "../auth/api-key/dto/create-api-key.dto";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { DeviceFingerprintService } from "../auth/device-fingerprint.service";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
@@ -30,6 +31,7 @@ import { CreateOrganizationDto } from "./dto/create-organization.dto";
 import { InviteMemberDto } from "./dto/invite-member.dto";
 import { UpdateMembershipDto } from "./dto/update-membership.dto";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
+import { UpdateOrganizationApiKeyDto } from "./dto/update-api-key.dto";
 import { OrganizationsService } from "./organizations.service";
 
 @ApiTags("organizations")
@@ -159,6 +161,44 @@ export class OrganizationsController {
     @Param("userId", ParseUUIDPipe) memberId: string,
   ) {
     return this.organizations.removeMember(user, id, memberId);
+  }
+
+  @Get("organizations/:id/api-keys")
+  listApiKeys(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.organizations.listApiKeys(user, id);
+  }
+
+  @Post("organizations/:id/api-keys")
+  @HttpCode(HttpStatus.CREATED)
+  createApiKey(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: CreateApiKeyDto,
+  ) {
+    return this.organizations.createApiKey(user, id, dto);
+  }
+
+  @Patch("organizations/:id/api-keys/:keyId")
+  updateApiKey(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("keyId", ParseUUIDPipe) keyId: string,
+    @Body() dto: UpdateOrganizationApiKeyDto,
+  ) {
+    return this.organizations.updateApiKey(user, id, keyId, dto);
+  }
+
+  @Delete("organizations/:id/api-keys/:keyId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async revokeApiKey(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("keyId", ParseUUIDPipe) keyId: string,
+  ): Promise<void> {
+    await this.organizations.revokeApiKey(user, id, keyId);
   }
 
   @Post("invitations/accept")

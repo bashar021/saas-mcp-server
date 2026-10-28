@@ -5,6 +5,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 import type { AuthenticatedUser } from "../interfaces/authenticated-user.interface";
 import { loadEnvironment } from "../../config/environment";
@@ -52,6 +53,7 @@ export class ApiKeyService {
     name: string,
     permissions: string[],
     expiresAt?: Date,
+    transaction?: Prisma.TransactionClient,
   ): Promise<CreatedApiKey> {
     const environment =
       loadEnvironment().NODE_ENV === "production" ? "live" : "dev";
@@ -59,7 +61,8 @@ export class ApiKeyService {
     const keyHash = this.hash(raw);
     const prefix = raw.slice(-4);
 
-    const apiKey = await this.prisma.apiKey.create({
+    const client = transaction ?? this.prisma;
+    const apiKey = await client.apiKey.create({
       data: {
         organizationId,
         createdByUserId,
@@ -76,8 +79,9 @@ export class ApiKeyService {
     return { id: apiKey.id, key: raw, prefix, name: apiKey.name };
   }
 
-  list(organizationId: string) {
-    return this.prisma.apiKey.findMany({
+  list(organizationId: string, transaction?: Prisma.TransactionClient) {
+    const client = transaction ?? this.prisma;
+    return client.apiKey.findMany({
       where: { organizationId },
       select: {
         id: true,
@@ -93,13 +97,45 @@ export class ApiKeyService {
     });
   }
 
-  async revoke(organizationId: string, id: string): Promise<void> {
-    const apiKey = await this.prisma.apiKey.findFirst({
+  async update(
+    organizationId: string,
+    id: string,
+    changes: { name?: string; permissions?: string[] },
+    transaction?: Prisma.TransactionClient,
+  ) {
+    const client = transaction ?? this.prisma;
+    const existing = await client.apiKey.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException("API key not found");
+    return client.apiKey.update({
+      where: { id: existing.id },
+      data: changes,
+      select: {
+        id: true,
+        name: true,
+        keyPrefix: true,
+        permissions: true,
+        expiresAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async revoke(
+    organizationId: string,
+    id: string,
+    transaction?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const client = transaction ?? this.prisma;
+    const apiKey = await client.apiKey.findFirst({
       where: { id, organizationId },
     });
     if (!apiKey) throw new NotFoundException("API key not found");
     if (apiKey.revokedAt) return;
-    await this.prisma.apiKey.update({
+    await client.apiKey.update({
       where: { id },
       data: { revokedAt: new Date() },
     });

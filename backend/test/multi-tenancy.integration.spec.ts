@@ -9,6 +9,7 @@ import { JwtVerificationService } from "../src/auth/jwt-verification.service";
 import { SessionService } from "../src/session/session.service";
 import { MetricsService } from "../src/observability/metrics/metrics.service";
 import { AuthMetricsService } from "../src/auth/auth-metrics.service";
+import { ApiKeyService } from "../src/auth/api-key/api-key.service";
 
 describe("MT organization memberships and invitations (live database)", () => {
   let prisma: PrismaService;
@@ -34,25 +35,34 @@ describe("MT organization memberships and invitations (live database)", () => {
     organizationId,
     role,
     sessionId: randomUUID(),
-    email: userId === ownerId ? ownerEmail : userId === memberId ? memberEmail : outsiderEmail,
+    email:
+      userId === ownerId
+        ? ownerEmail
+        : userId === memberId
+          ? memberEmail
+          : outsiderEmail,
   });
 
   beforeAll(async () => {
     prisma = new PrismaService();
     await prisma.$connect();
-    service = new OrganizationsService(prisma);
     process.env.SESSION_IDLE_TIMEOUT_MS = "1800000";
     const jwt = new JwtVerificationService();
     const tokens = new TokenService(jwt);
     await tokens.onModuleInit();
     const metrics = new MetricsService();
     metrics.onModuleInit();
+    const authMetrics = new AuthMetricsService(metrics);
+    service = new OrganizationsService(
+      prisma,
+      new ApiKeyService(prisma, authMetrics),
+    );
     auth = new AuthService(
       prisma,
       tokens,
       undefined as never,
       new SessionService(prisma),
-      new AuthMetricsService(metrics),
+      authMetrics,
     );
     const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const users = await Promise.all([
@@ -129,6 +139,9 @@ describe("MT organization memberships and invitations (live database)", () => {
 
   afterAll(async () => {
     await prisma.invitation.deleteMany({
+      where: { organizationId: { in: createdOrgIds } },
+    });
+    await prisma.apiKey.deleteMany({
       where: { organizationId: { in: createdOrgIds } },
     });
     await prisma.membership.deleteMany({
@@ -227,5 +240,48 @@ describe("MT organization memberships and invitations (live database)", () => {
         outsiderId,
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("manages masked organization API keys without allowing cross-org key IDs", async () => {
+    const owner = principal(ownerId, ownerOrgId, "OWNER");
+    const created = await service.createApiKey(owner, ownerOrgId, {
+      name: "MT scoped key",
+      permissions: ["tools:read"],
+    });
+    const listed = await service.listApiKeys(owner, ownerOrgId);
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: created.id, keyPrefix: created.prefix }),
+      ]),
+    );
+    expect(listed.find(({ id }) => id === created.id)).not.toHaveProperty(
+      "key",
+    );
+
+    const otherOrgKey = await service.createApiKey(
+      principal(ownerId, foreignOrgId, "OWNER"),
+      foreignOrgId,
+      { name: "Foreign key", permissions: ["tools:execute"] },
+    );
+    await expect(
+      service.updateApiKey(owner, ownerOrgId, otherOrgKey.id, {
+        name: "cross-org",
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const updated = await service.updateApiKey(owner, ownerOrgId, created.id, {
+      name: "Updated scoped key",
+      permissions: ["tools:read", "tools:execute"],
+    });
+    expect(updated).toMatchObject({
+      name: "Updated scoped key",
+      permissions: ["tools:read", "tools:execute"],
+    });
+    await service.revokeApiKey(owner, ownerOrgId, created.id);
+    expect(
+      (await service.listApiKeys(owner, ownerOrgId)).find(
+        ({ id }) => id === created.id,
+      )?.revokedAt,
+    ).not.toBeNull();
   });
 });
