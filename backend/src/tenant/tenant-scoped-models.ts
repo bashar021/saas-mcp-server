@@ -1,0 +1,19 @@
+/**
+ * Prisma models that carry the canonical Organization discriminator. Keep this
+ * registry limited to models whose schema has an `organizationId` field; it is
+ * used by TENANT's schema-contract test and by later, owning plans when they
+ * add tenant row policies. The identity tables remain explicit transaction
+ * callers because authentication and organization discovery include pre-tenant
+ * flows; this registry does not silently apply RLS to them.
+ */
+export const TENANT_SCOPED_MODELS = [
+  "Membership",
+  "Invitation",
+  "Session",
+  "RefreshToken",
+  "SsoConfiguration",
+  "ApiKey",
+  "MfaChallenge",
+] as const;
+
+export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];

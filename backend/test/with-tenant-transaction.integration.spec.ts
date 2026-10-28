@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { runWithTenant } from "../src/database/tenant-context.store";
 import { withTenantTransaction } from "../src/database/with-tenant-transaction";
 
 /**
@@ -30,13 +31,25 @@ describe("withTenantTransaction SET LOCAL reset (live database)", () => {
   });
 
   it("sets app.tenant_id inside the transaction and clears it after commit", async () => {
-    const inside = await withTenantTransaction(
-      prisma,
-      organizationId,
-      async (tx) =>
-        tx.$queryRaw<
-          { tid: string | null }[]
-        >`SELECT current_setting('app.tenant_id', true) as tid`,
+    const inside = await runWithTenant(
+      {
+        organizationId,
+        orgSlug: "integration-test",
+        orgPlan: "FREE",
+        orgStatus: "ACTIVE",
+        userId: "integration",
+        role: "MEMBER",
+        resolvedVia: "jwt",
+        resolvedAt: Date.now(),
+      },
+      () =>
+        withTenantTransaction(
+          prisma,
+          async (tx) =>
+            tx.$queryRaw<
+              { tid: string | null }[]
+            >`SELECT current_setting('app.tenant_id', true) as tid`,
+        ),
     );
     expect(inside[0].tid).toBe(organizationId);
 
@@ -48,10 +61,23 @@ describe("withTenantTransaction SET LOCAL reset (live database)", () => {
 
   it("clears app.tenant_id after a rolled-back transaction too", async () => {
     await expect(
-      withTenantTransaction(prisma, organizationId, async (tx) => {
-        await tx.$queryRaw`SELECT 1`;
-        throw new Error("force rollback");
-      }),
+      runWithTenant(
+        {
+          organizationId,
+          orgSlug: "integration-test",
+          orgPlan: "FREE",
+          orgStatus: "ACTIVE",
+          userId: "integration",
+          role: "MEMBER",
+          resolvedVia: "jwt",
+          resolvedAt: Date.now(),
+        },
+        () =>
+          withTenantTransaction(prisma, async (tx) => {
+            await tx.$queryRaw`SELECT 1`;
+            throw new Error("force rollback");
+          }),
+      ),
     ).rejects.toThrow("force rollback");
 
     const after = await prisma.$queryRaw<

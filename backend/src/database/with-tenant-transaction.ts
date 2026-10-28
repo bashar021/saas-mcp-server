@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import { runWithTenant } from "./tenant-context.store";
+import { requireTenantContext } from "./tenant-context.store";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,11 +18,11 @@ const UUID_PATTERN =
  *    set_config('app.tenant_id', organizationId, true) on tx, execute every
  *    associated query through that same tx, then commit/rollback."
  *
- * No tenant-scoped table or RLS policy exists yet in this schema, so nothing
- * calls this helper today. It is unit-tested directly (see
- * with-tenant-transaction.spec.ts) against the `organizations` table to prove
- * the SET LOCAL mechanics are correct. The TENANT plan's request middleware
- * will call this per-request once AUTH supplies an authenticated principal.
+ * The tenant identity is read only from the verified AsyncLocalStorage context;
+ * callers cannot pass an organization id supplied by a request. It is tested
+ * directly (see with-tenant-transaction.spec.ts and its integration test) to
+ * prove the SET LOCAL mechanics and transaction cleanup are correct. Tenant
+ * data services must call this boundary and use only its transaction client.
  *
  * Deliberately NOT implemented as a Prisma Client Extension auto-wrapping
  * every query (the pattern sketched in database-operations-plan.md section 5):
@@ -33,17 +33,17 @@ const UUID_PATTERN =
  */
 export async function withTenantTransaction<T>(
   prisma: PrismaClient,
-  tenantId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  if (!UUID_PATTERN.test(tenantId)) {
+  const { organizationId } = requireTenantContext();
+  if (!UUID_PATTERN.test(organizationId)) {
     throw new Error(
-      `withTenantTransaction: tenantId is not a UUID: ${tenantId}`,
+      `withTenantTransaction: organizationId is not a UUID: ${organizationId}`,
     );
   }
 
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-    return runWithTenant(tenantId, () => work(tx));
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
+    return work(tx);
   });
 }

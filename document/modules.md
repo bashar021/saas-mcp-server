@@ -31,9 +31,9 @@ Stage labels are scheduling groups. Use the dependency IDs below for the exact o
 | AUTH | B | [authentication-infrastructure-gap](authentication-infrastructure-gap-plan.md) | DEC, DB, GW | Complete |
 | AM | B | [authentication-methods](authentication-methods-plan.md) | AUTH | Complete |
 | SESSION | B | [session-token-architecture](session-token-architecture-plan.md) | AUTH | Pending |
-
 | MT | B | [multi-tenancy](multi-tenancy-plan.md) | AUTH | Pending |
 | TENANT | C | [multi-tenancy-infrastructure-gap](multi-tenancy-infrastructure-gap-plan.md) | AUTH, DB | Pending |
+
 | CTX | C | [tenant-context-resolution](tenant-context-resolution-plan.md) | TENANT | Pending |
 | ISO | C | [data-isolation-architecture](data-isolation-architecture-plan.md) | TENANT | Pending |
 | RLS | C | [rls-automated-query-scoping](rls-automated-query-scoping-plan.md) | TENANT | Pending |

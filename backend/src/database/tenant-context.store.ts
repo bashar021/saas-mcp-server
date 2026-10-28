@@ -1,22 +1,48 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type {
+  MembershipRole,
+  OrganizationPlan,
+  OrganizationStatus,
+} from "@prisma/client";
 
-/**
- * Carries the active tenant id through an async call chain so code that
- * cannot take an explicit parameter (logging, metrics labels) can still read
- * "which tenant is this?" without threading it through every function.
- *
- * This store does NOT enforce tenant isolation by itself — see
- * `withTenantTransaction` in `with-tenant-transaction.ts` for the actual
- * Postgres RLS enforcement boundary. The multi-tenancy-infrastructure-gap-plan
- * owns the request-level middleware that will call `runWithTenant` for every
- * authenticated request once AUTH/TENANT land; nothing calls it yet.
- */
-const tenantContextStorage = new AsyncLocalStorage<{ tenantId: string }>();
+export type TenantResolutionSource = "jwt" | "api_key" | "job";
 
-export function runWithTenant<T>(tenantId: string, fn: () => T): T {
-  return tenantContextStorage.run({ tenantId }, fn);
+export interface TenantContext {
+  organizationId: string;
+  orgSlug: string;
+  orgPlan: OrganizationPlan;
+  orgStatus: OrganizationStatus;
+  userId: string;
+  role: MembershipRole | "SYSTEM";
+  resolvedVia: TenantResolutionSource;
+  resolvedAt: number;
 }
 
-export function getTenantContext(): { tenantId: string } | undefined {
+/** Undefined means no context was installed; null is an explicit public scope. */
+const tenantContextStorage = new AsyncLocalStorage<TenantContext | null>();
+
+export class TenantContextError extends Error {
+  constructor(message = "Tenant context is required for this operation.") {
+    super(message);
+    this.name = "TenantContextError";
+  }
+}
+
+export function runWithTenant<T>(
+  context: TenantContext | null,
+  fn: () => T,
+): T {
+  return tenantContextStorage.run(context, fn);
+}
+
+export function getTenantContext(): TenantContext | null | undefined {
   return tenantContextStorage.getStore();
+}
+
+export function requireTenantContext(): TenantContext {
+  const context = getTenantContext();
+  if (!context) {
+    throw new TenantContextError();
+  }
+  return context;
 }

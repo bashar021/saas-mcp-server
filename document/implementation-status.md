@@ -210,7 +210,7 @@ Completion evidence (2026-10-27):
 
 Deferred, with reasons (not partial implementations — explicit scope decisions):
 
-- **Frontend** (plan section 18): every module since SCAF has been backend-only (`mcp/backend`); wiring OAuth/SAML/MFA/magic-link UI into `mcp-project/frontend` is a separate, later effort, consistent with this project's delivery order so far.
+- **Remaining authentication frontend**: MT's P6 organization UI now exists in `mcp/frontend`; OAuth/SAML setup, full WebAuthn sign-in, MFA device enrollment, and magic-link screens remain separate frontend work for AM and are not claimed complete by MT.
 - **RBAC enforcement of API-key scopes and method-specific permissions**: the `permissions` field on `ApiKey` is data this plan produces; RBAC (not built yet) is what would enforce it. Same deferral pattern as every module since AUTH.
 - **Real third-party OAuth app registration and a real customer SAML IdP**: genuinely impossible to provision in this environment — but every protocol/crypto code path both would exercise is live-verified against a real, disposable, self-hosted mock IdP/OIDC server instead, per the evidence above. "No real Google account" is not the same as "the OAuth code is untested."
 - **Real email/SMS delivery** for magic links or TOTP enrollment notifications: same `[EMAIL STUB]` deferral AUTH already established — the EMAIL module doesn't exist.
@@ -242,9 +242,9 @@ Still pending — do not mark SESSION complete:
 
 The initial local migration deploy attempt failed with PostgreSQL `must be owner of table mfa_challenges` under the app role. Recovery was performed safely: marked that unapplied attempt rolled back, then applied the additive migration with the already-configured bootstrap role. No existing migration was edited.
 
-## MT — Pending (backend API slice delivered; module is not complete)
+## MT — Pending (backend API and P6 frontend delivered; module is not complete)
 
-Scope: `multi-tenancy-plan.md`, bounded by its execution amendment and the ownership table in `plan-execution-contract.md`. This pass implemented the backend organization/membership management surface only, per the explicit instruction not to change frontend files or work outside `mcp/`. `modules.md` intentionally remains Pending: the plan's frontend slice and dependent tenant/RBAC controls are not delivered by this backend-only work.
+Scope: `multi-tenancy-plan.md`, bounded by its execution amendment and the ownership table in `plan-execution-contract.md`. The backend organization/membership management surface and plan slice P6 in `mcp/frontend` are delivered. `modules.md` intentionally remains Pending: tenant isolation, shared authorization/audit/quota capabilities, remaining hardening, and rollout evidence are not complete.
 
 Verified this pass (2026-10-28):
 
@@ -252,17 +252,63 @@ Verified this pass (2026-10-28):
 - Added authenticated organization create/list/read/update/soft-deactivate endpoints, plus `/organizations/:id/switch`. Switching uses AUTH's existing session/MFA issuance path; the legacy `/auth/switch-org` remains available. Organization deactivation revokes that organization's active sessions, refresh tokens, and API keys.
 - Added organization member list/invite/role-update/removal and invitation-accept endpoints. Membership and organization access is checked against current database state; foreign organization/member identifiers return 404. Role changes/removals are serialized by an organization-scoped transaction lock; owner invitations are rejected, administrators cannot edit owners or assign OWNER, and removed members' organization sessions, refresh tokens, and created API keys are revoked.
 - Added organization-scoped API-key list/create/update/revoke endpoints by reusing AUTH's existing `ApiKeyService`; list output is masked and key creation returns the raw key only once. Key IDs are always paired with the organization ID in lookups.
+- Added the Vite + React + TypeScript + Ant Design frontend slice P6: login/register, verification/reset flows, TOTP/recovery MFA, organization switcher/create/rename/deactivate, member listing/invitation/role/removal, API-key list/create/edit/revoke, and role-based controls. Access tokens stay in memory; refresh uses the HttpOnly cookie with the backend's CSRF double-submit flow. Invitation/API-key secrets are presented once with copy controls.
+- Added frontend setup documentation and a same-origin Vite `/api` proxy for local development. Email verification/reset and invitation delivery are clearly marked as development/manual flows until EMAIL/JOBS delivery exists.
 - The initial migration deploy under the runtime application role failed with PostgreSQL `permission denied for schema public` (P3018). Catalog inspection confirmed no invitations table or partial DDL existed. The failed attempt was marked rolled back, then the additive migration applied successfully using the already-configured bootstrap role; runtime-role permissions were not broadened.
-- Verification passed: `prisma:validate`, Prisma client generation, backend `lint`, `typecheck`, `build`, unit suite (`test:ci`: 26 suites / 112 tests), focused PostgreSQL integration suite (`multi-tenancy.integration.spec.ts`: 4 tests), and live boot/auth smoke checks (`GET /api/v1/organizations` and org API-key list both return 401 without credentials). No frontend files were changed.
+- Verification passed: backend `prisma:validate`, `lint`, non-incremental typecheck, build, unit suite (`test:ci`: 26 suites / 112 tests), focused PostgreSQL integration suite (`multi-tenancy.integration.spec.ts`: 4 tests), plus live health/API auth smoke checks. Frontend `npm install` (0 reported vulnerabilities), TypeScript checks, production build, and local Vite smoke checks (`/` and `/src/main.tsx` return 200) passed. The production bundle currently emits a non-blocking large-chunk warning from the Ant Design UI bundle.
 
 Still pending — do not mark MT complete:
 
-- **Frontend organization switcher/member/API-key UI** (plan P6): intentionally not implemented because the user requested backend-only work.
 - **Tenant-wide query isolation and cross-tenant resource enforcement**: TENANT/CTX/ISO/RLS own organization context, tenant-scoped queries and PostgreSQL RLS. This module's tests cover foreign organization/member/key IDs at the organization management boundary, not every future tenant resource.
 - **Centralized RBAC and durable audit events**: RBAC and AUDIT own shared permission evaluation and the append-only audit trail. Current owner/admin checks are local to organization-management operations; they are not a substitute for those modules.
+- **Audit-log viewer and organization usage dashboard** (plan P8): not fabricated in the frontend because AUDIT and QUOTA/CAT-owned APIs and data contracts are not available yet.
+- **Remaining P7/P8 release work**: organization SSO configuration presentation, penetration-test evidence, multi-tenant load testing, and cross-module UI integration remain pending their owning modules and test infrastructure.
 - **Invitation delivery**: EMAIL/JOBS own delivery. Until then, the single-use token is returned once to an authorized inviter for controlled manual delivery.
+- **Production email security gate**: AUTH currently logs one-time verification/reset tokens while delivery is stubbed. Production must not rely on this; restrict logs immediately and complete EMAIL/JOBS delivery before enabling these flows for customers.
 - **Usage/plan limit endpoint and enforcement**: QUOTA/CAT own usage and effective entitlements; no placeholder limits were added here.
 - **Delivery-gate evidence**: the local additive migration was applied, but an isolated populated-database rollout/rollback rehearsal and staging/canary evidence remain outstanding.
+
+## TENANT — Partial (verified request context and transaction boundary implemented; isolation gates remain)
+
+Scope: `multi-tenancy-infrastructure-gap-plan.md`, bounded by its 2026-10-26 execution amendment and `plan-execution-contract.md`. Changes in this pass are backend-only and do not claim tenant isolation is complete.
+
+Delivered (2026-10-28):
+
+- Added a global `TenantContextInterceptor` that runs after `AuthGuard`, takes organization/user/role only from the verified `request.user`, validates the organization UUID, and propagates it with `AsyncLocalStorage`. Public/unauthenticated routes remain outside tenant context; malformed authenticated principals fail closed. This uses an interceptor because Nest middleware runs before guards and cannot safely read the verified principal.
+- Strengthened `withTenantTransaction`: tenant IDs can no longer be passed as caller-supplied arguments. It requires the verified asynchronous tenant context, rejects missing or invalid context before opening a transaction, sets parameterized `app.tenant_id` transaction-locally, and exposes the same transaction client to the callback.
+- Added the tenant-scoped Prisma model registry for the current Organization-discriminated AUTH models, with a schema-contract test against generated Prisma metadata.
+- Verification passed: non-incremental TypeScript check, ESLint, Prettier check, focused unit tests (3 suites / 8 tests), complete backend unit suite (`test:ci`: 28 suites / 118 tests), Nest build, and the live PostgreSQL transaction test (2 tests) confirming `app.tenant_id` resets after commit and rollback. The build and live DB test needed execution outside the restricted sandbox because the sandbox could not replace generated `backend/dist` output or reach `localhost:4008`.
+
+Still pending — do not mark TENANT complete:
+
+- **Database RLS policy rollout and raw-query isolation**: no tenant-scoped product/data-plane tables exist yet (TOOL/BACK are not implemented). The existing Organization/Membership/Session/API-key tables also serve pre-tenant identity discovery and session flows; applying deny-by-default RLS to them without a reviewed identity/system access path would break AUTH. No speculative product tables or broad bypass policy was added.
+- **End-to-end tenant query adoption**: no business-data service currently calls `withTenantTransaction`; the transaction boundary is available but is not yet enforcing isolation on application records.
+- **Connection-pool isolation and missing-context DB denial**: unit coverage verifies context separation and fail-closed behavior before transaction creation, and the live database test proves `SET LOCAL` cleanup. Real pooled PostgreSQL/RLS A-vs-B tests remain pending because no RLS-protected tenant data or policies exist.
+- **Queued/background work context and platform-admin/break-glass access**: JOBS, RBAC and AUDIT own the durable worker identity, privileged access authorization, and durable audit contract. This pass did not add an unreviewed bypass.
+- **Migration/recovery gate**: no RLS migration has been produced or rehearsed against an isolated database; therefore no rollout or rollback evidence exists.
+
+## CTX — Partial (authenticated request context implemented; full plan remains pending)
+
+Scope: `tenant-context-resolution-plan.md`, bounded by its 2026-10-26 execution amendment and `plan-execution-contract.md`. This pass implements verified-principal HTTP context and a trusted internal job-context adapter only. `modules.md` remains Pending because TENANT is still pending and the remaining CTX delivery gates depend on runtime/infrastructure modules that do not yet exist.
+
+Delivered (2026-10-28):
+
+- Extended the single `AsyncLocalStorage` context to distinguish an explicit public `null` scope from missing context, and carry organization ID/slug/plan/status, user ID, role, resolution source, and resolution time. Resolved contexts are immutable.
+- Added a global Nest interceptor, which runs after guards, to hydrate authenticated context from the `request.user` principal already verified by AUTH. Organization status is rechecked from PostgreSQL and missing/inactive organizations fail closed. It does not trust organization, role, slug, or tenant headers. API-key and JWT principals are tagged separately.
+- Added a `TenantContextService`, required-context accessors, `@Tenant()` parameter decorator, and `runForOrganization()` for trusted internal job envelopes. No HTTP-controlled value can invoke this adapter; database work must still use the shared `withTenantTransaction` callback boundary.
+- Kept the existing transaction/RLS contract: `withTenantTransaction` requires a validated context organization UUID, sets parameterized `app.tenant_id` transaction-locally, and supplies the same transaction client to all callback queries.
+- Added tests for authenticated principal hydration, malformed IDs before DB access, forged-header non-selection, inactive/missing organization rejection, API-key source, public-vs-missing context, job context, handler-error cleanup, concurrent request isolation, and transaction context/UUID behavior.
+- Verification passed: focused context/transaction/schema-contract tests (4 suites / 18 tests), ESLint, Prettier checks, non-incremental TypeScript typecheck, Nest production build, and full backend unit suite (29 suites / 128 tests). The first sandboxed full-suite attempt could not bind localhost for existing HTTP tests; rerunning outside the restricted sandbox passed.
+
+Still pending — do not mark CTX complete:
+
+- **Dependency gate:** TENANT remains Pending; tenant-wide isolation, RLS rollout, and populated-database migration/recovery evidence are not delivered.
+- **MCP session resolution and streaming disconnect acceptance:** MCPRT and its trusted session contract are not present. No session ID/header is treated as tenant identity, and no MCP stream lifecycle was added speculatively.
+- **Durable worker integration:** JOBS is Pending. The context helper is available for a future trusted worker envelope, but no queue producer/consumer, signed envelope, retries, or dead-letter behavior is implemented here.
+- **Redis caching:** REDIS is Pending. Organization status is deliberately read from PostgreSQL on authenticated requests; no unbounded-staleness cache was introduced.
+- **Slug/subdomain or cross-service header resolution:** not enabled. These require explicit trusted ingress/service-auth contracts and membership verification; the request’s verified principal remains authoritative.
+- **Tenant transaction adoption and RLS enforcement:** the helper exists, but business-data services and tenant-protected tables/policies are not yet delivered by TOOL/BACK/ISO/RLS. No claim of tenant data isolation is made.
+- **Production rollout and recovery gates:** isolated migration rehearsal, RLS A-vs-B tests, pool behavior under RLS, and staging/canary evidence remain pending.
 
 ## Remaining modules — Pending
 
