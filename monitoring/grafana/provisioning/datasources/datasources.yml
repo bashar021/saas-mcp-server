@@ -1,0 +1,43 @@
+# observability-stack-plan.md section 17/26. Wires the correlation the plan
+# describes: Prometheus exemplars -> Tempo trace, Loki traceId field ->
+# Tempo trace, Tempo trace -> Loki logs. manageAlerts exposes the
+# Prometheus-native alert rules (monitoring/prometheus/alert-rules.yml) in
+# Grafana's unified Alerting UI without separately provisioning Grafana's
+# own alert-rule JSON model.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    uid: prometheus
+    isDefault: true
+    jsonData:
+      manageAlerts: true
+      exemplarTraceIdDestinations:
+        - name: traceId
+          datasourceUid: tempo
+
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    uid: loki
+    jsonData:
+      derivedFields:
+        - datasourceUid: tempo
+          matcherRegex: '"traceId":"(\w+)"'
+          name: TraceID
+          url: "$${__value.raw}"
+
+  - name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    uid: tempo
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki
+        filterByTraceID: true
+      tracesToMetrics:
+        datasourceUid: prometheus

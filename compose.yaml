@@ -1,0 +1,143 @@
+services:
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 40s
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4100
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      POSTGRES_USER: ${POSTGRES_USER:?Copy backend/.env.example to backend/.env first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local PostgreSQL password in backend/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env}
+      APP_DATABASE_USER: ${APP_DATABASE_USER:?Set APP_DATABASE_USER in backend/.env}
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in backend/.env}
+      DATABASE_MIGRATION_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public
+      DATABASE_URL: postgresql://${APP_DATABASE_USER}:${APP_DATABASE_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      REQUEST_BODY_LIMIT: ${REQUEST_BODY_LIMIT:-100kb}
+      REQUEST_TIMEOUT_MS: ${REQUEST_TIMEOUT_MS:-30000}
+      RATE_LIMIT_TTL_MS: ${RATE_LIMIT_TTL_MS:-60000}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
+      CORS_MAX_AGE_SECONDS: ${CORS_MAX_AGE_SECONDS:-86400}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      OUTBOUND_HTTP_TIMEOUT_MS: ${OUTBOUND_HTTP_TIMEOUT_MS:-10000}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      # AUTH plan sections 5-7: unset JWT_PRIVATE_KEY_PEM/JWT_PUBLIC_KEY_PEM
+      # means a fresh ephemeral signing key every container start (fine for
+      # this dev compose stack; refused by environment.ts in production).
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:4100/}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mcp-saas}
+      JWT_ACCESS_TOKEN_TTL_SECONDS: ${JWT_ACCESS_TOKEN_TTL_SECONDS:-900}
+      JWT_REFRESH_TOKEN_TTL_DAYS: ${JWT_REFRESH_TOKEN_TTL_DAYS:-7}
+      JWT_REMEMBER_ME_REFRESH_TOKEN_TTL_DAYS: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL_DAYS:-30}
+      SESSION_IDLE_TIMEOUT_MS: ${SESSION_IDLE_TIMEOUT_MS:-1800000}
+      SESSION_RETENTION_DAYS: ${SESSION_RETENTION_DAYS:-30}
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: ${JWT_JWKS_URI:-}
+      # postgresql-17-standardization-plan.md section 9: optional per-deployment
+      # overrides for the RAM-dependent tuning values. Unset = the entrypoint's
+      # own container-sized defaults (safe for this single-container, mem_limit:
+      # 1g deployment); set these in .env when deploying to a node sized like
+      # the plan's 4 vCPU/16GB production assumption (see backend/.env.example
+      # for the plan's literal recommended values at that size).
+      POSTGRES_MAX_CONNECTIONS: ${POSTGRES_MAX_CONNECTIONS:-}
+      POSTGRES_SHARED_BUFFERS: ${POSTGRES_SHARED_BUFFERS:-}
+      POSTGRES_EFFECTIVE_CACHE_SIZE: ${POSTGRES_EFFECTIVE_CACHE_SIZE:-}
+      POSTGRES_WORK_MEM: ${POSTGRES_WORK_MEM:-}
+      POSTGRES_MAINTENANCE_WORK_MEM: ${POSTGRES_MAINTENANCE_WORK_MEM:-}
+      # Pre-existing optional readonly-role vars (container-entrypoint.sh) were
+      # documented in .env.example but never passed through here, so setting
+      # them in .env had no effect — fixed incidentally while touching this
+      # block for the tuning vars above.
+      READONLY_DATABASE_USER: ${READONLY_DATABASE_USER:-}
+      READONLY_DATABASE_PASSWORD: ${READONLY_DATABASE_PASSWORD:-}
+      # observability-stack-plan.md sections 5/12/14/18: unset = metrics
+      # endpoint uses the dev-default token, no log shipping, no trace
+      # export destination reachable (graceful no-op), no error tracking.
+      METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:-local-dev-metrics-token-change-me}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://tempo:4318/v1/traces}
+      LOKI_URL: ${LOKI_URL:-http://loki:3100}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    ports:
+      - "127.0.0.1:4100:4100"
+      - "127.0.0.1:${POSTGRES_PORT:-4008}:5432"
+    volumes:
+      - mcp_postgres_data:/var/lib/postgresql/data
+      - mcp_postgres_backups:/var/lib/postgresql/backups
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+  # observability-stack-plan.md section 26. Four services, additive to the
+  # single mcp container — none of them touch its Postgres+API architecture.
+  # All ports bind to 127.0.0.1 only, matching the mcp service's own posture.
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - mcp_prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  loki:
+    image: grafana/loki:3.1.0
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/config.yml:ro
+      - mcp_loki_data:/loki
+    command: -config.file=/etc/loki/config.yml
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  tempo:
+    image: grafana/tempo:2.5.0
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/tempo/tempo-config.yml:/etc/tempo/config.yml:ro
+      - mcp_tempo_data:/var/tempo
+    command: -config.file=/etc/tempo/config.yml
+    ports:
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4318:4318"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - mcp_grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3002}:3000"
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+
+volumes:
+  mcp_postgres_data:
+  mcp_postgres_backups:
+  mcp_prometheus_data:
+  mcp_loki_data:
+  mcp_tempo_data:
+  mcp_grafana_data:

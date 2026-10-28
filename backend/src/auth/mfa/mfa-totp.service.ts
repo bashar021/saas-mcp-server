@@ -1,0 +1,138 @@
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { Secret, TOTP } from "otpauth";
+import { PrismaService } from "../../database/prisma.service";
+import { EncryptionService } from "./encryption.service";
+import { RecoveryCodesService } from "./recovery-codes.service";
+
+const TOTP_PERIOD_SECONDS = 30;
+const ISSUER = "MCP SaaS";
+
+export interface TotpSetup {
+  deviceId: string;
+  secret: string;
+  otpauthUri: string;
+}
+
+/**
+ * AM plan section 9 "TOTP Setup Flow": RFC 6238. Anti-replay dual-purposes
+ * `MfaDevice.counter` as "last accepted absolute time-step" for a TOTP
+ * device (the same column WebAuthn uses as its signature counter — the two
+ * device types never populate both, so there is no real collision, just a
+ * reused integer column rather than two single-type-use columns).
+ */
+@Injectable()
+export class MfaTotpService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly encryption: EncryptionService,
+    private readonly recoveryCodes: RecoveryCodesService,
+  ) {}
+
+  async setup(userId: string, email: string): Promise<TotpSetup> {
+    const secret = new Secret({ size: 20 });
+    const totp = new TOTP({
+      issuer: ISSUER,
+      label: email,
+      secret,
+      period: TOTP_PERIOD_SECONDS,
+    });
+
+    const device = await this.prisma.mfaDevice.create({
+      data: {
+        userId,
+        type: "TOTP",
+        name: "Authenticator app",
+        verified: false,
+        totpSecretEnc: this.encryption.encrypt(secret.base32),
+      },
+    });
+
+    return {
+      deviceId: device.id,
+      secret: secret.base32,
+      otpauthUri: totp.toString(),
+    };
+  }
+
+  /** Confirms setup with the user's first live code, then issues recovery
+   * codes — matches the plan's "On success: ... Store recovery codes" step. */
+  async confirmSetup(
+    userId: string,
+    deviceId: string,
+    code: string,
+  ): Promise<{ recoveryCodes: string[] }> {
+    const device = await this.prisma.mfaDevice.findFirst({
+      where: { id: deviceId, userId, type: "TOTP", verified: false },
+    });
+    if (!device) throw new NotFoundException("Pending TOTP setup not found");
+
+    const verified = await this.verifyAgainstDevice(device, code);
+    if (!verified) {
+      throw new UnauthorizedException("Invalid verification code");
+    }
+
+    await this.prisma.mfaDevice.update({
+      where: { id: deviceId },
+      data: { verified: true },
+    });
+
+    const recoveryCodes = await this.recoveryCodes.generate(userId);
+    return { recoveryCodes };
+  }
+
+  async disable(userId: string, deviceId: string): Promise<void> {
+    const device = await this.prisma.mfaDevice.findFirst({
+      where: { id: deviceId, userId, type: "TOTP" },
+    });
+    if (!device) throw new NotFoundException("TOTP device not found");
+    await this.prisma.mfaDevice.delete({ where: { id: deviceId } });
+    await this.recoveryCodes.deleteAllIfNoOtherMfaDevices(userId);
+  }
+
+  /** Used by MfaService at login-completion time. */
+  async verify(userId: string, code: string): Promise<boolean> {
+    const device = await this.prisma.mfaDevice.findFirst({
+      where: { userId, type: "TOTP", verified: true },
+    });
+    if (!device) return false;
+    return this.verifyAgainstDevice(device, code);
+  }
+
+  private async verifyAgainstDevice(
+    device: {
+      id: string;
+      totpSecretEnc: string | null;
+      counter: number | null;
+    },
+    code: string,
+  ): Promise<boolean> {
+    if (!device.totpSecretEnc) return false;
+    const secretBase32 = this.encryption.decrypt(device.totpSecretEnc);
+    const totp = new TOTP({
+      issuer: ISSUER,
+      secret: Secret.fromBase32(secretBase32),
+      period: TOTP_PERIOD_SECONDS,
+    });
+
+    const delta = totp.validate({ token: code, window: 1 });
+    if (delta === null) return false;
+
+    const currentStep = Math.floor(Date.now() / 1000 / TOTP_PERIOD_SECONDS);
+    const matchedStep = currentStep + delta;
+    if (device.counter !== null && matchedStep <= device.counter) {
+      // AM plan section 9 "Code not previously used (anti-replay)": the
+      // same or an earlier time-step's code was already accepted.
+      return false;
+    }
+
+    await this.prisma.mfaDevice.update({
+      where: { id: device.id },
+      data: { counter: matchedStep, lastUsedAt: new Date() },
+    });
+    return true;
+  }
+}

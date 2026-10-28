@@ -1,0 +1,482 @@
+import { createHash, randomBytes } from "node:crypto";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { MembershipRole, Prisma } from "@prisma/client";
+import { PrismaService } from "../database/prisma.service";
+import { generateOrgSlug } from "../auth/org-slug.util";
+import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
+
+const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+@Injectable()
+export class OrganizationsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(user: AuthenticatedUser, name: string) {
+    const organization = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.organization.create({
+        data: {
+          name: name.trim(),
+          slug: generateOrgSlug(name),
+          status: "ACTIVE",
+          plan: "FREE",
+        },
+      });
+      await tx.membership.create({
+        data: {
+          userId: user.userId,
+          organizationId: created.id,
+          role: "OWNER",
+          status: "ACTIVE",
+          joinedAt: new Date(),
+        },
+      });
+      return created;
+    });
+    return { ...organization, role: "OWNER" as const };
+  }
+
+  listForUser(userId: string) {
+    return this.prisma.membership.findMany({
+      where: {
+        userId,
+        status: "ACTIVE",
+        organization: { status: "ACTIVE", deletedAt: null },
+      },
+      select: {
+        role: true,
+        joinedAt: true,
+        organization: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            plan: true,
+            status: true,
+            createdAt: true,
+          },
+        },
+      },
+      orderBy: [{ joinedAt: "asc" }, { organizationId: "asc" }],
+    });
+  }
+
+  async getForUser(userId: string, organizationId: string) {
+    await this.requireActiveMembership(userId, organizationId);
+    const organization = await this.prisma.organization.findFirst({
+      where: { id: organizationId, status: "ACTIVE", deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        plan: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        _count: { select: { memberships: { where: { status: "ACTIVE" } } } },
+      },
+    });
+    if (!organization) throw new NotFoundException("Organization not found");
+    return organization;
+  }
+
+  async update(user: AuthenticatedUser, organizationId: string, name: string) {
+    await this.requireManager(user, organizationId);
+    return this.prisma.organization.update({
+      where: { id: organizationId },
+      data: { name: name.trim() },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        plan: true,
+        status: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async deactivate(user: AuthenticatedUser, organizationId: string) {
+    await this.requireOwner(user, organizationId);
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.findFirst({
+        where: { id: organizationId, status: "ACTIVE", deletedAt: null },
+        select: { id: true },
+      });
+      if (!organization) throw new NotFoundException("Organization not found");
+      await tx.organization.update({
+        where: { id: organizationId },
+        data: { status: "DEACTIVATED", deletedAt: now },
+      });
+      await tx.session.updateMany({
+        where: { organizationId, revokedAt: null },
+        data: { revokedAt: now, revokedReason: "organization_deactivated" },
+      });
+      await tx.refreshToken.updateMany({
+        where: { organizationId, revokedAt: null },
+        data: { revokedAt: now, revokeReason: "organization_deactivated" },
+      });
+      await tx.apiKey.updateMany({
+        where: { organizationId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
+    return { id: organizationId, status: "DEACTIVATED" as const };
+  }
+
+  async listMembers(user: AuthenticatedUser, organizationId: string) {
+    await this.requireActiveMembership(user.userId, organizationId);
+    return this.prisma.membership.findMany({
+      where: { organizationId, status: "ACTIVE" },
+      select: {
+        userId: true,
+        role: true,
+        status: true,
+        invitedAt: true,
+        joinedAt: true,
+        createdAt: true,
+        user: { select: { name: true, email: true, status: true } },
+      },
+      orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+    });
+  }
+
+  async inviteMember(
+    actor: AuthenticatedUser,
+    organizationId: string,
+    email: string,
+    requestedRole: MembershipRole = "MEMBER",
+  ) {
+    const actorMembership = await this.requireManager(actor, organizationId);
+    if (requestedRole === "OWNER") {
+      throw new ForbiddenException(
+        "Owner invitations are not supported; transfer ownership explicitly",
+      );
+    }
+    if (actorMembership.role === "ADMIN" && requestedRole === "ADMIN") {
+      throw new ForbiddenException("Only an owner can invite an administrator");
+    }
+    const normalizedEmail = this.normalizeEmail(email);
+    const existingUser = await this.prisma.user.findUnique({
+      where: { normalizedEmail },
+      select: { id: true },
+    });
+    if (existingUser) {
+      const existingMembership = await this.prisma.membership.findUnique({
+        where: {
+          userId_organizationId: { userId: existingUser.id, organizationId },
+        },
+      });
+      if (existingMembership?.status === "ACTIVE") {
+        throw new ConflictException(
+          "This user is already an active organization member",
+        );
+      }
+    }
+
+    const rawToken = randomBytes(32).toString("hex");
+    const now = new Date();
+    const invitation = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organizationId}:${normalizedEmail}`}, 0))::text`;
+      const pending = await tx.invitation.findFirst({
+        where: {
+          organizationId,
+          normalizedEmail,
+          acceptedAt: null,
+          expiresAt: { gt: now },
+        },
+        select: { id: true },
+      });
+      if (pending)
+        throw new ConflictException(
+          "A valid invitation already exists for this email",
+        );
+      return tx.invitation.create({
+        data: {
+          email: email.trim(),
+          normalizedEmail,
+          organizationId,
+          role: requestedRole,
+          invitedByUserId: actor.userId,
+          tokenHash: this.hashToken(rawToken),
+          expiresAt: new Date(now.getTime() + INVITATION_TTL_MS),
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          expiresAt: true,
+          createdAt: true,
+        },
+      });
+    });
+    // The token is returned once so the caller can deliver/copy the invitation.
+    // Only its SHA-256 hash is persisted; a future EMAIL module can deliver it.
+    return { ...invitation, token: rawToken };
+  }
+
+  async acceptInvitation(user: AuthenticatedUser, rawToken: string) {
+    const now = new Date();
+    const tokenHash = this.hashToken(rawToken);
+    return this.prisma.$transaction(async (tx) => {
+      const invitation = await tx.invitation.findFirst({
+        where: { tokenHash, acceptedAt: null, expiresAt: { gt: now } },
+        include: {
+          organization: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              status: true,
+              deletedAt: true,
+            },
+          },
+        },
+      });
+      if (
+        !invitation ||
+        invitation.normalizedEmail !== this.normalizeEmail(user.email) ||
+        invitation.organization.status !== "ACTIVE" ||
+        invitation.organization.deletedAt
+      ) {
+        throw new NotFoundException("Invitation not found or expired");
+      }
+
+      const existing = await tx.membership.findUnique({
+        where: {
+          userId_organizationId: {
+            userId: user.userId,
+            organizationId: invitation.organizationId,
+          },
+        },
+      });
+      if (existing?.status === "ACTIVE")
+        throw new ConflictException(
+          "You are already a member of this organization",
+        );
+
+      const claimed = await tx.invitation.updateMany({
+        where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: now } },
+        data: { acceptedAt: now },
+      });
+      if (claimed.count !== 1)
+        throw new ConflictException("Invitation has already been accepted");
+
+      const membership = existing
+        ? await tx.membership.update({
+            where: { id: existing.id },
+            data: {
+              role: invitation.role,
+              status: "ACTIVE",
+              invitedBy: invitation.invitedByUserId,
+              invitedAt: invitation.createdAt,
+              joinedAt: now,
+            },
+          })
+        : await tx.membership.create({
+            data: {
+              userId: user.userId,
+              organizationId: invitation.organizationId,
+              role: invitation.role,
+              status: "ACTIVE",
+              invitedBy: invitation.invitedByUserId,
+              invitedAt: invitation.createdAt,
+              joinedAt: now,
+            },
+          });
+      return {
+        organization: {
+          id: invitation.organization.id,
+          name: invitation.organization.name,
+          slug: invitation.organization.slug,
+        },
+        membership: {
+          userId: membership.userId,
+          organizationId: membership.organizationId,
+          role: membership.role,
+          status: membership.status,
+          joinedAt: membership.joinedAt,
+        },
+      };
+    });
+  }
+
+  async updateMemberRole(
+    actor: AuthenticatedUser,
+    organizationId: string,
+    targetUserId: string,
+    role: MembershipRole,
+  ) {
+    const actorMembership = await this.requireManager(actor, organizationId);
+    if (actor.userId === targetUserId)
+      throw new ForbiddenException(
+        "You cannot change your own organization role",
+      );
+    if (actorMembership.role === "ADMIN" && role === "OWNER")
+      throw new ForbiddenException("Only an owner can assign the owner role");
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      const target = await tx.membership.findUnique({
+        where: {
+          userId_organizationId: { userId: targetUserId, organizationId },
+        },
+      });
+      if (!target || target.status !== "ACTIVE")
+        throw new NotFoundException("Organization member not found");
+      if (actorMembership.role === "ADMIN" && target.role === "OWNER")
+        throw new ForbiddenException("Administrators cannot change an owner");
+      if (target.role === "OWNER" && role !== "OWNER")
+        await this.requireAnotherOwner(tx, organizationId, targetUserId);
+      return tx.membership.update({
+        where: { id: target.id },
+        data: { role },
+        select: {
+          userId: true,
+          organizationId: true,
+          role: true,
+          status: true,
+          joinedAt: true,
+        },
+      });
+    });
+  }
+
+  async removeMember(
+    actor: AuthenticatedUser,
+    organizationId: string,
+    targetUserId: string,
+  ) {
+    const actorMembership = await this.requireManager(actor, organizationId);
+    if (actor.userId === targetUserId)
+      throw new ForbiddenException(
+        "You cannot remove yourself from this organization",
+      );
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      const target = await tx.membership.findUnique({
+        where: {
+          userId_organizationId: { userId: targetUserId, organizationId },
+        },
+      });
+      if (!target || target.status !== "ACTIVE")
+        throw new NotFoundException("Organization member not found");
+      if (actorMembership.role === "ADMIN" && target.role === "OWNER")
+        throw new ForbiddenException("Administrators cannot remove an owner");
+      if (target.role === "OWNER")
+        await this.requireAnotherOwner(tx, organizationId, targetUserId);
+      await tx.membership.update({
+        where: { id: target.id },
+        data: { status: "REMOVED" },
+      });
+      const now = new Date();
+      const sessions = await tx.session.findMany({
+        where: { userId: targetUserId, organizationId, revokedAt: null },
+        select: { id: true },
+      });
+      const sessionIds = sessions.map(({ id }) => id);
+      if (sessionIds.length) {
+        await tx.session.updateMany({
+          where: { id: { in: sessionIds } },
+          data: { revokedAt: now, revokedReason: "membership_removed" },
+        });
+        await tx.refreshToken.updateMany({
+          where: { sessionId: { in: sessionIds }, revokedAt: null },
+          data: { revokedAt: now, revokeReason: "membership_removed" },
+        });
+      }
+      await tx.apiKey.updateMany({
+        where: {
+          organizationId,
+          createdByUserId: targetUserId,
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+      return {
+        userId: targetUserId,
+        organizationId,
+        status: "REMOVED" as const,
+      };
+    });
+  }
+
+  private async requireActiveMembership(
+    userId: string,
+    organizationId: string,
+  ) {
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId_organizationId: { userId, organizationId } },
+      include: { organization: { select: { status: true, deletedAt: true } } },
+    });
+    if (
+      !membership ||
+      membership.status !== "ACTIVE" ||
+      membership.organization.status !== "ACTIVE" ||
+      membership.organization.deletedAt
+    ) {
+      throw new NotFoundException("Organization not found");
+    }
+    return membership;
+  }
+
+  private async requireManager(
+    user: AuthenticatedUser,
+    organizationId: string,
+  ) {
+    const membership = await this.requireActiveMembership(
+      user.userId,
+      organizationId,
+    );
+    if (membership.role !== "OWNER" && membership.role !== "ADMIN")
+      throw new ForbiddenException("Organization administrator role required");
+    return membership;
+  }
+
+  private async requireOwner(user: AuthenticatedUser, organizationId: string) {
+    const membership = await this.requireActiveMembership(
+      user.userId,
+      organizationId,
+    );
+    if (membership.role !== "OWNER")
+      throw new ForbiddenException("Organization owner role required");
+  }
+
+  private async requireAnotherOwner(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    excludingUserId: string,
+  ) {
+    const owners = await tx.membership.count({
+      where: {
+        organizationId,
+        status: "ACTIVE",
+        role: "OWNER",
+        userId: { not: excludingUserId },
+      },
+    });
+    if (owners === 0)
+      throw new ConflictException(
+        "An organization must retain at least one active owner",
+      );
+  }
+
+  private async lockOrganization(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
+  }
+
+  private normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+  }
+
+  private hashToken(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+  }
+}

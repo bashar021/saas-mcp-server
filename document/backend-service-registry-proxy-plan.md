@@ -1,0 +1,32 @@
+# BACK — Backend Service Registry and Safe HTTP Proxy
+
+**Status:** Planned; greenfield. No existing code or database schema is assumed.
+**Owner:** BACK. **Prerequisites:** TENANT, RBAC, GW, AUDIT. **Consumers:** TOOL, MCPRT.
+**Scope:** tenant-owned registration of upstream HTTP services and a constrained executor boundary. General-purpose, multi-backend SaaS; no Carrum integration or destination-specific authentication behavior.
+
+## Architecture and ownership
+
+Separate registry API/domain validation, credential storage/resolution, destination policy, DNS/connect handling, and HTTP execution. TOOL owns method/path/input/output tool contracts. MCPRT owns protocol adaptation. This plan owns backend service configuration and outbound request safety. Store secret references rather than plaintext credentials; use the deployment secret manager selected by DEC. Platform identity tokens are never implicitly forwarded upstream; each backend has an explicit supported credential mode, scope, rotation, and redaction policy.
+
+## Implementation order
+
+1. Define tenant-scoped `BackendService` lifecycle, immutable audit fields, status, credential reference, allowed host/port/scheme, timeout/body limits, and ownership rules. Use tenant-scoped unique keys.
+2. Validate registrations: canonicalize DNS names/URLs, reject userinfo/fragments, disallowed schemes/ports, IP literals unless explicitly reviewed, and malformed or ambiguous URLs.
+3. Implement centralized destination policy with host allowlisting, public-address rules, IPv4/IPv6 normalization, and deny-by-default treatment of loopback, private, link-local, multicast, reserved, and cloud metadata ranges.
+4. Resolve DNS immediately before connecting and pin the vetted address to the actual socket while preserving TLS hostname verification; revalidate every redirect target or disable redirects. Never validate one resolution and connect using a second uncontrolled lookup.
+5. Implement bounded HTTP execution: explicit method allowlist, safe path/query mapping, header allowlist, credential injection from secret references, request/response byte limits, connection and total deadlines, cancellation, bounded concurrency, no retries for non-idempotent calls, and controlled retry only where idempotency is proven.
+6. Map upstream failures to stable sanitized error codes; redact tokens, query secrets, and sensitive body fragments from logs. Emit tenant/service/tool/correlation identifiers without payload secrets.
+7. Add isolated fake-upstream tests for SSRF, DNS rebinding, redirects, IPv6, TLS hostname mismatch, oversized/slow bodies, cancellation, auth forwarding, retries, and tenant ownership.
+
+## Acceptance gates
+
+- Cross-tenant CRUD and execution attempts are denied at query and authorization layers.
+- Resolved IP validation is bound to the actual socket connection; redirects cannot escape policy.
+- Credentials are never returned by APIs or exposed in logs/errors; rotation is atomic and old values cease working as configured.
+- Resource limits are enforced under slow and concurrent upstreams; aborts release sockets and capacity.
+- Only explicitly supported auth modes validate; unknown/future modes fail closed.
+- Audit records include actor, tenant, service, operation, outcome, timestamp, and correlation ID without raw secrets or payloads.
+
+## Operations and open decisions
+
+Choose secret manager and supported credential modes during DEC. Define numerical request/body/concurrency limits from workload testing. Define egress firewall rules independently of application checks. Production release requires penetration tests against SSRF/DNS rebinding and secret leakage.

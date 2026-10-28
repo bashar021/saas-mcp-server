@@ -1,0 +1,145 @@
+import { createHash } from "node:crypto";
+import {
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
+import { PrismaService } from "../../database/prisma.service";
+import { AuthMetricsService } from "../auth-metrics.service";
+import { AuthService, type SuccessLoginOutcome } from "../auth.service";
+import { MfaTotpService } from "./mfa-totp.service";
+import { MfaWebauthnService } from "./mfa-webauthn.service";
+import { RecoveryCodesService } from "./recovery-codes.service";
+
+export type MfaMethod = "totp" | "webauthn" | "recovery";
+
+/**
+ * AM plan section 9 "MFA During Login": completes the MfaChallenge
+ * AuthService.establishSession issued, by whichever second factor the user
+ * presents, then issues the real session/token pair — the one place all
+ * three MFA verification paths converge before a token is ever produced.
+ */
+@Injectable()
+export class MfaService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly authService: AuthService,
+    private readonly totpService: MfaTotpService,
+    private readonly webauthnService: MfaWebauthnService,
+    private readonly recoveryCodesService: RecoveryCodesService,
+    private readonly metrics: AuthMetricsService,
+  ) {}
+
+  /** Resolves which user an in-flight MFA challenge belongs to, WITHOUT
+   * consuming it — used by the WebAuthn authentication-options endpoint,
+   * which must run before the credential/assertion exists to complete the
+   * challenge with. */
+  async resolveChallengeUserId(mfaToken: string): Promise<string> {
+    const tokenHash = createHash("sha256").update(mfaToken).digest("hex");
+    const challenge = await this.prisma.mfaChallenge.findUnique({
+      where: { tokenHash },
+    });
+    if (
+      !challenge ||
+      challenge.consumedAt ||
+      challenge.expiresAt < new Date()
+    ) {
+      throw new UnauthorizedException("Invalid or expired MFA challenge");
+    }
+    return challenge.userId;
+  }
+
+  async status(userId: string) {
+    const devices = await this.prisma.mfaDevice.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        type: true,
+        name: true,
+        verified: true,
+        lastUsedAt: true,
+      },
+    });
+    return {
+      enabled: devices.some((d) => d.verified),
+      devices,
+    };
+  }
+
+  async completeChallenge(
+    mfaToken: string,
+    method: MfaMethod,
+    payload: { code?: string; assertionResponse?: AuthenticationResponseJSON },
+    meta: { ipAddress: string; userAgent: string },
+  ): Promise<SuccessLoginOutcome> {
+    const tokenHash = createHash("sha256").update(mfaToken).digest("hex");
+    const challenge = await this.prisma.mfaChallenge.findUnique({
+      where: { tokenHash },
+    });
+    if (
+      !challenge ||
+      challenge.consumedAt ||
+      challenge.expiresAt < new Date()
+    ) {
+      this.metrics.mfaVerificationTotal.inc({
+        method,
+        status: "challenge_invalid",
+      });
+      throw new UnauthorizedException("Invalid or expired MFA challenge");
+    }
+
+    let verified = false;
+    if (method === "totp" && payload.code) {
+      verified = await this.totpService.verify(challenge.userId, payload.code);
+    } else if (method === "recovery" && payload.code) {
+      verified = await this.recoveryCodesService.verify(
+        challenge.userId,
+        payload.code,
+      );
+      if (verified) {
+        this.metrics.mfaVerificationTotal.inc({
+          method: "recovery",
+          status: "recovery_code_used",
+        });
+      }
+    } else if (method === "webauthn" && payload.assertionResponse) {
+      verified = await this.webauthnService.verifyAuthentication(
+        challenge.userId,
+        payload.assertionResponse,
+      );
+    }
+
+    if (!verified) {
+      this.metrics.mfaVerificationTotal.inc({ method, status: "failed" });
+      throw new UnauthorizedException("MFA verification failed");
+    }
+
+    await this.prisma.mfaChallenge.update({
+      where: { id: challenge.id },
+      data: { consumedAt: new Date() },
+    });
+    this.metrics.mfaVerificationTotal.inc({ method, status: "success" });
+
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: challenge.userId },
+    });
+    const membership = challenge.organizationId
+      ? await this.authService.resolveMembershipForOrganization(user.id, challenge.organizationId)
+      : await this.authService.resolvePrimaryMembership(user.id);
+    if (!membership) {
+      throw new ForbiddenException("No active organization membership");
+    }
+    return this.authService.issueSessionAndTokens(
+      { id: user.id, name: user.name, email: user.email },
+      membership,
+      {
+        ...meta,
+        mfaVerified: true,
+        mfaMethod: method,
+        authMethod: "MFA",
+        rememberMe: challenge.rememberMe,
+      },
+    );
+  }
+}

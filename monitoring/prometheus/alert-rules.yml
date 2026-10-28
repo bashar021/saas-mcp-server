@@ -1,0 +1,103 @@
+# observability-stack-plan.md section 19 (Alert Catalog). The plan's full
+# catalog (~30 rules across Billing/Webhooks/IP Security/Audit/etc.) names
+# metrics from modules that do not exist yet (checkout, webhook delivery,
+# Stripe, quotas, IP allowlisting). Only rules whose source metric is
+# actually emitted today are defined below; the rest are deferred until
+# their owning module ships its own metrics (this module adds no new
+# business metrics per the plan's own section 8).
+#
+# Implementation choice: these are Prometheus-native rule_files, not
+# Grafana's own alerting provisioning YAML. Grafana's "unified alerting"
+# surfaces datasource-managed Prometheus rules (Alerting > Alert rules,
+# grouped by datasource) alongside Grafana-managed ones out of the box, so
+# this satisfies the plan's "Grafana Alerting Rules" intent (rules are live,
+# visible, and evaluable from the Grafana UI) without hand-authoring
+# Grafana's separate, more verbose native alert-rule JSON query model.
+#
+# Alert routing (section 20 — Slack/PagerDuty/email contact points) is
+# deferred: no real webhook URL or API key exists in this environment. A
+# real destination is added later via Grafana's contact-point provisioning
+# or Prometheus Alertmanager, without changing the rules below.
+groups:
+  - name: mcp-server-process
+    rules:
+      - alert: AppDown
+        expr: up{job="mcp-server"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "mcp-server is not being scraped"
+          description: "Prometheus has not successfully scraped mcp-server for 1 minute."
+
+      - alert: EventLoopLagHigh
+        expr: mcp_nodejs_eventloop_lag_p99_seconds > 0.5
+        for: 10m
+        labels:
+          severity: high
+        annotations:
+          summary: "Node.js event loop p99 lag above 500ms"
+
+      - alert: MemoryHigh
+        expr: mcp_process_resident_memory_bytes > 900 * 1024 * 1024
+        for: 10m
+        labels:
+          severity: high
+        annotations:
+          summary: "Process RSS above 900MiB (compose mem_limit is 1GiB)"
+
+  - name: mcp-server-http
+    rules:
+      - alert: ErrorRateSpike
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total[5m])) > 0.10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx rate above 10% for 5 minutes"
+
+      - alert: ErrorRateElevated
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[15m]))
+          /
+          sum(rate(http_requests_total[15m])) > 0.02
+        for: 15m
+        labels:
+          severity: high
+        annotations:
+          summary: "5xx rate above 2% for 15 minutes"
+
+      - alert: LatencyP99High
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "p99 request latency above 5s for 5 minutes"
+
+  - name: mcp-server-database
+    rules:
+      - alert: SlowQueries
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(prisma_query_duration_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 15m
+        labels:
+          severity: medium
+        annotations:
+          summary: "Prisma query p99 duration above 1s for 15 minutes"
+
+      - alert: QueryErrorsElevated
+        expr: rate(prisma_query_errors_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: high
+        annotations:
+          summary: "Prisma queries are failing"

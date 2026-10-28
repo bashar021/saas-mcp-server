@@ -1,0 +1,231 @@
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { PrismaService } from "../src/database/prisma.service";
+import { OrganizationsService } from "../src/organizations/organizations.service";
+import type { AuthenticatedUser } from "../src/auth/interfaces/authenticated-user.interface";
+import { AuthService } from "../src/auth/auth.service";
+import { TokenService } from "../src/auth/token.service";
+import { JwtVerificationService } from "../src/auth/jwt-verification.service";
+import { SessionService } from "../src/session/session.service";
+import { MetricsService } from "../src/observability/metrics/metrics.service";
+import { AuthMetricsService } from "../src/auth/auth-metrics.service";
+
+describe("MT organization memberships and invitations (live database)", () => {
+  let prisma: PrismaService;
+  let service: OrganizationsService;
+  let auth: AuthService;
+  let ownerId: string;
+  let ownerEmail: string;
+  let memberId: string;
+  let memberEmail: string;
+  let outsiderId: string;
+  let outsiderEmail: string;
+  let ownerOrgId: string;
+  let foreignOrgId: string;
+  const createdOrgIds: string[] = [];
+  const createdUserIds: string[] = [];
+
+  const principal = (
+    userId: string,
+    organizationId: string,
+    role: AuthenticatedUser["role"],
+  ): AuthenticatedUser => ({
+    userId,
+    organizationId,
+    role,
+    sessionId: randomUUID(),
+    email: userId === ownerId ? ownerEmail : userId === memberId ? memberEmail : outsiderEmail,
+  });
+
+  beforeAll(async () => {
+    prisma = new PrismaService();
+    await prisma.$connect();
+    service = new OrganizationsService(prisma);
+    process.env.SESSION_IDLE_TIMEOUT_MS = "1800000";
+    const jwt = new JwtVerificationService();
+    const tokens = new TokenService(jwt);
+    await tokens.onModuleInit();
+    const metrics = new MetricsService();
+    metrics.onModuleInit();
+    auth = new AuthService(
+      prisma,
+      tokens,
+      undefined as never,
+      new SessionService(prisma),
+      new AuthMetricsService(metrics),
+    );
+    const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const users = await Promise.all([
+      prisma.user.create({
+        data: {
+          email: `owner-${suffix}@example.test`,
+          normalizedEmail: `owner-${suffix}@example.test`,
+          name: "MT owner",
+          status: "ACTIVE",
+          emailVerified: true,
+        },
+      }),
+      prisma.user.create({
+        data: {
+          email: `member-${suffix}@example.test`,
+          normalizedEmail: `member-${suffix}@example.test`,
+          name: "MT member",
+          status: "ACTIVE",
+          emailVerified: true,
+        },
+      }),
+      prisma.user.create({
+        data: {
+          email: `outsider-${suffix}@example.test`,
+          normalizedEmail: `outsider-${suffix}@example.test`,
+          name: "MT outsider",
+          status: "ACTIVE",
+          emailVerified: true,
+        },
+      }),
+    ]);
+    [ownerId, memberId, outsiderId] = users.map(({ id }) => id);
+    ownerEmail = users[0].email;
+    memberEmail = users[1].email;
+    outsiderEmail = users[2].email;
+    createdUserIds.push(...users.map(({ id }) => id));
+    const orgs = await Promise.all([
+      prisma.organization.create({
+        data: {
+          name: "MT owner org",
+          slug: `mt-owner-${suffix}`,
+          status: "ACTIVE",
+        },
+      }),
+      prisma.organization.create({
+        data: {
+          name: "MT foreign org",
+          slug: `mt-foreign-${suffix}`,
+          status: "ACTIVE",
+        },
+      }),
+    ]);
+    [ownerOrgId, foreignOrgId] = orgs.map(({ id }) => id);
+    createdOrgIds.push(...orgs.map(({ id }) => id));
+    await prisma.membership.create({
+      data: {
+        userId: ownerId,
+        organizationId: ownerOrgId,
+        role: "OWNER",
+        status: "ACTIVE",
+        joinedAt: new Date(),
+      },
+    });
+    await prisma.membership.create({
+      data: {
+        userId: ownerId,
+        organizationId: foreignOrgId,
+        role: "OWNER",
+        status: "ACTIVE",
+        joinedAt: new Date(),
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.invitation.deleteMany({
+      where: { organizationId: { in: createdOrgIds } },
+    });
+    await prisma.membership.deleteMany({
+      where: { organizationId: { in: createdOrgIds } },
+    });
+    await prisma.organization.deleteMany({
+      where: { id: { in: createdOrgIds } },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    await prisma.$disconnect();
+  });
+
+  it("lets one identity join multiple organizations and enforces membership on organization reads", async () => {
+    const owner = principal(ownerId, ownerOrgId, "OWNER");
+    const firstInvitation = await service.inviteMember(
+      owner,
+      ownerOrgId,
+      memberEmail,
+    );
+    await service.acceptInvitation(
+      principal(memberId, ownerOrgId, "MEMBER"),
+      firstInvitation.token,
+    );
+    const newOrg = await service.create(owner, "Second organization");
+    createdOrgIds.push(newOrg.id);
+    const invitation = await service.inviteMember(
+      owner,
+      newOrg.id,
+      memberEmail,
+    );
+    await service.acceptInvitation(
+      principal(memberId, ownerOrgId, "OWNER"),
+      invitation.token,
+    );
+    const memberships = await service.listForUser(memberId);
+    expect(memberships.map(({ organization }) => organization.id)).toEqual(
+      expect.arrayContaining([ownerOrgId, newOrg.id]),
+    );
+    await expect(
+      service.getForUser(outsiderId, newOrg.id),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      auth.switchOrganization(outsiderId, newOrg.id, randomUUID(), {
+        ipAddress: "127.0.0.1",
+        userAgent: "mt-test",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    const switched = await auth.switchOrganization(
+      memberId,
+      newOrg.id,
+      randomUUID(),
+      { ipAddress: "127.0.0.1", userAgent: "mt-test" },
+    );
+    expect(switched.kind).toBe("success");
+    if (switched.kind === "success")
+      expect(switched.loginResult.organization.id).toBe(newOrg.id);
+  });
+
+  it("rejects an invitation whose email does not match the authenticated account", async () => {
+    const owner = principal(ownerId, ownerOrgId, "OWNER");
+    const invitation = await service.inviteMember(
+      owner,
+      foreignOrgId,
+      `nobody-${Date.now()}@example.test`,
+    );
+    await expect(
+      service.acceptInvitation(
+        principal(outsiderId, foreignOrgId, "MEMBER"),
+        invitation.token,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("rejects a member ID that belongs only to a different organization", async () => {
+    const invitation = await service.inviteMember(
+      principal(ownerId, foreignOrgId, "OWNER"),
+      foreignOrgId,
+      outsiderEmail,
+    );
+    await service.acceptInvitation(
+      principal(outsiderId, foreignOrgId, "MEMBER"),
+      invitation.token,
+    );
+    await expect(
+      service.updateMemberRole(
+        principal(ownerId, ownerOrgId, "OWNER"),
+        ownerOrgId,
+        outsiderId,
+        "VIEWER",
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.removeMember(
+        principal(ownerId, ownerOrgId, "OWNER"),
+        ownerOrgId,
+        outsiderId,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

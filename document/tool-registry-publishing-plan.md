@@ -1,0 +1,32 @@
+# TOOL — Tenant Tool Registry and Publishing Lifecycle
+
+**Status:** Planned; greenfield. No prior schema, API, or behavior is assumed.
+**Owner:** TOOL. **Prerequisites:** BACK, TENANT, RBAC, AUDIT. **Consumer:** MCPRT.
+**Scope:** draft, validate, version, publish, disable, and inspect tools that bind a JSON Schema contract to an approved BackendService. MCP protocol behavior belongs to MCPRT.
+
+## Domain model and invariants
+
+Use tenant-scoped Tool, ToolVersion, Publication, and AccessPolicy records. Tool versions are immutable once created; edits create a new version. A tool has at most one active publication, and publication references a version belonging to that same tool and tenant. Enforce these invariants transactionally and with database constraints where supported. Never trust tenant, creator, publisher, or actor identifiers from request bodies; derive principals from authenticated context.
+
+## Implementation order
+
+1. Define REST resource contracts, pagination/filtering, stable error codes, idempotency behavior, and tenant/actor ownership.
+2. Implement draft create/read/update/archive and version creation with optimistic concurrency or unique version allocation under transaction/locking.
+3. Validate names, descriptions, schemas (JSON Schema 2020-12 policy), size/complexity bounds, mapping paths, HTTP method/path compatibility, backend ownership, and response exposure rules.
+4. Implement validation endpoint that returns safe field-level diagnostics without leaking internals.
+5. Implement publish transaction: reload stored data; revalidate the complete current draft and destination policy; check active service, required policy and limits; atomically swap active publication and write audit/outbox event.
+6. Implement disable/rollback with explicit actor and reason, concurrency safety, and audit history. Published versions remain immutable.
+7. Add tenant-filtered list/detail/version/policy/audit APIs and contract tests.
+
+## Acceptance gates
+
+- Concurrent version creation cannot duplicate a version number; concurrent publish operations preserve exactly one active publication.
+- Tampered stored definitions fail publish-time revalidation; disabled/inactive backends cannot publish or execute.
+- Tenant A cannot enumerate, inspect, modify, publish, disable, or infer identifiers belonging to Tenant B.
+- Body-supplied actor/tenant values cannot override authenticated context.
+- Pagination is deterministic with a stable tie-breaker; limits and schema complexity are bounded.
+- Audit failures prevent security-sensitive state transitions or use a durable transactional outbox; no silently swallowed audit write.
+
+## Deferred scope
+
+OpenAPI import, bulk migration, visual builder, marketplace, and cross-tenant sharing are separate features requiring explicit design. No execution of upstream calls is owned here.

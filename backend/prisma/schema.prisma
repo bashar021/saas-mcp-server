@@ -1,0 +1,419 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  // plpgsql is declared here (not a project requirement — PostgreSQL creates
+  // it by default in every new database) solely so `prisma migrate diff`
+  // (CI's schema-drift check, database-operations-plan.md section 10) does
+  // not report it as a false "added extension" on every run.
+  extensions = [plpgsql, pg_stat_statements, pgTrgm(map: "pg_trgm"), btreeGin(map: "btree_gin"), pgcrypto]
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+  PENDING_VERIFICATION
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+  PENDING_SETUP
+}
+
+enum OrganizationPlan {
+  FREE
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  REMOVED
+}
+
+model User {
+  id                  String            @id @default(uuid()) @db.Uuid
+  email               String            @unique
+  normalizedEmail     String            @unique @map("normalized_email")
+  name                String
+  avatarUrl           String?           @map("avatar_url")
+  passwordHash        String?           @map("password_hash")
+  emailVerified       Boolean           @default(false) @map("email_verified")
+  emailVerifiedAt     DateTime?         @map("email_verified_at")
+  verificationToken   String?           @unique @map("verification_token")
+  verificationExpiry  DateTime?         @map("verification_expiry")
+  passwordResetToken  String?           @unique @map("password_reset_token")
+  passwordResetExpiry DateTime?         @map("password_reset_expiry")
+  lastLoginAt         DateTime?         @map("last_login_at")
+  failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?         @map("locked_until")
+  status              UserStatus        @default(PENDING_VERIFICATION)
+  deletedAt           DateTime?         @map("deleted_at")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  memberships         Membership[]
+  sessions            Session[]
+  refreshTokens       RefreshToken[]
+  passwordHistory     PasswordHistory[]
+  oauthAccounts       OAuthAccount[]
+  apiKeysCreated      ApiKey[]
+  invitationsSent     Invitation[]      @relation("InvitationSender")
+  mfaDevices          MfaDevice[]
+  recoveryCodes       RecoveryCode[]
+  mfaChallenges       MfaChallenge[]
+  webauthnChallenges  WebauthnChallenge[]
+
+  @@index([status])
+  @@index([verificationExpiry])
+  @@index([passwordResetExpiry])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Organization {
+  id               String             @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String             @unique
+  logoUrl          String?            @map("logo_url")
+  plan             OrganizationPlan   @default(FREE)
+  status           OrganizationStatus @default(PENDING_SETUP)
+  metadata         Json?              @db.JsonB
+  deletedAt        DateTime?          @map("deleted_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  memberships      Membership[]
+  ssoConfiguration SsoConfiguration?
+  apiKeys          ApiKey[]
+  sessions         Session[]
+  refreshTokens    RefreshToken[]
+  mfaChallenges    MfaChallenge[]
+  invitations      Invitation[]
+
+  @@index([status])
+  @@index([plan])
+  @@index([deletedAt])
+  @@map("organizations")
+}
+
+model Membership {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  role           MembershipRole   @default(MEMBER)
+  status         MembershipStatus @default(ACTIVE)
+  invitedBy      String?          @map("invited_by") @db.Uuid
+  invitedAt      DateTime?        @map("invited_at")
+  joinedAt       DateTime?        @map("joined_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, status])
+  @@index([userId, status])
+  @@map("memberships")
+}
+
+model Invitation {
+  id              String         @id @default(uuid()) @db.Uuid
+  email           String
+  normalizedEmail String         @map("normalized_email")
+  organizationId  String         @map("organization_id") @db.Uuid
+  role            MembershipRole @default(MEMBER)
+  invitedByUserId String         @map("invited_by_user_id") @db.Uuid
+  tokenHash       String         @unique @map("token_hash")
+  expiresAt       DateTime       @map("expires_at")
+  acceptedAt      DateTime?      @map("accepted_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy       User           @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, normalizedEmail, acceptedAt])
+  @@index([expiresAt])
+  @@map("invitations")
+}
+
+model Session {
+  id                       String    @id @default(uuid()) @db.Uuid
+  userId                   String    @map("user_id") @db.Uuid
+  organizationId           String    @map("organization_id") @db.Uuid
+  refreshTokenHash         String    @unique @map("refresh_token_hash")
+  // AUTH plan section 11 (reuse detection): the plan's own sketch only
+  // catches reuse of a token belonging to an already-revoked session
+  // (logout, lockout) — rotating a token overwrites refreshTokenHash in
+  // place, so presenting the just-rotated-away hash looks like "not found",
+  // not "revoked", and silently passes through undetected. This column
+  // keeps exactly one generation of history so that case is also caught:
+  // on each rotation the previous hash moves here before being overwritten.
+  previousRefreshTokenHash String?   @map("previous_refresh_token_hash")
+  deviceFingerprint        String?   @map("device_fingerprint")
+  authMethod               String    @default("PASSWORD") @map("auth_method")
+  mfaVerified              Boolean   @default(false) @map("mfa_verified")
+  mfaMethod                String?   @map("mfa_method")
+  role                     MembershipRole
+  orgSlug                  String    @map("org_slug")
+  familyId                 String    @map("family_id") @db.Uuid
+  tokenGeneration          Int       @default(1) @map("token_generation")
+  ipAddress                String?   @map("ip_address")
+  lastIp                   String?   @map("last_ip")
+  userAgent                String?   @map("user_agent")
+  lastActiveAt             DateTime  @default(now()) @map("last_active_at")
+  expiresAt                DateTime  @map("expires_at")
+  idleExpiresAt            DateTime  @map("idle_expires_at")
+  refreshLifetimeMs        BigInt    @map("refresh_lifetime_ms")
+  idleTimeoutMs            BigInt    @map("idle_timeout_ms")
+  rememberMe               Boolean   @default(false) @map("remember_me")
+  revokedAt                DateTime? @map("revoked_at")
+  revokedReason            String?   @map("revoked_reason")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  refreshTokens            RefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([organizationId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@index([previousRefreshTokenHash])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  userId         String    @map("user_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  sessionId      String    @map("session_id") @db.Uuid
+  familyId       String    @map("family_id") @db.Uuid
+  generation     Int       @default(1)
+  expiresAt      DateTime  @map("expires_at")
+  consumedAt     DateTime? @map("consumed_at")
+  revokedAt      DateTime? @map("revoked_at")
+  revokeReason   String?   @map("revoke_reason")
+  ipAddress      String?   @map("ip_address")
+  userAgent      String?   @map("user_agent")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  session        Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, generation])
+  @@index([familyId, revokedAt])
+  @@index([sessionId, revokedAt])
+  @@index([userId])
+  @@index([organizationId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model PasswordHistory {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
+}
+
+// ──────────────── authentication-methods-plan.md models ────────────────
+// AM plan's execution amendment: "Reuse AUTH tables and session APIs; do not
+// create another user store or verifier." Every model below is a way of
+// establishing or hardening the SAME User/Session/token pipeline AUTH already
+// built — none of these own a parallel identity or session concept.
+
+enum OAuthProvider {
+  GOOGLE
+  GITHUB
+}
+
+/// AM plan section 5/14. No provider access/refresh token is stored: nothing
+/// in this project calls back into the provider's API after login (only
+/// identity is needed), so there is nothing to encrypt-at-rest or rotate —
+/// storing a secret this code never uses would be a liability with no
+/// benefit. `profile` keeps the raw userinfo claims for display purposes only.
+model OAuthAccount {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  provider       OAuthProvider
+  providerUserId String        @map("provider_user_id")
+  profile        Json          @default("{}")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+/// AM plan section 6/14. One SAML IdP per organization (the plan's `oidc`
+/// variant of SsoConfig is not implemented — see the final report's scope
+/// note; SAML 2.0 is the DEC-ratified BUY method actually built here).
+/// `@@map` deliberately omits `enabled`/`enforced` as separate enum states:
+/// a row's mere existence means "configured"; `enabled` gates whether it is
+/// currently usable without deleting the configuration.
+model SsoConfiguration {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @unique @map("organization_id") @db.Uuid
+  entityId         String       @map("entity_id")
+  ssoUrl           String       @map("sso_url")
+  x509Certificate  String       @map("x509_certificate")
+  attributeMapping Json         @default("{}") @map("attribute_mapping")
+  groupRoleMapping Json         @default("{}") @map("group_role_mapping")
+  enabled          Boolean      @default(true)
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("sso_configurations")
+}
+
+/// AM plan section 7/14. `keyHash` is SHA-256 (not argon2id) — API keys are
+/// already high-entropy random values, not human-chosen secrets, so a fast
+/// hash is both sufficient for brute-force resistance and necessary for a
+/// per-request lookup to stay fast (argon2id's deliberate slowness, correct
+/// for passwords, would make every API-authenticated request pay a
+/// multi-hundred-millisecond tax).
+model ApiKey {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  createdByUserId String       @map("created_by_user_id") @db.Uuid
+  name            String
+  keyHash         String       @unique @map("key_hash")
+  keyPrefix       String       @map("key_prefix")
+  permissions     String[]     @default([])
+  expiresAt       DateTime?    @map("expires_at")
+  revokedAt       DateTime?    @map("revoked_at")
+  lastUsedAt      DateTime?    @map("last_used_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy       User         @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, revokedAt])
+  @@map("api_keys")
+}
+
+/// AM plan section 8/14. Same hashed-opaque-token pattern AUTH already uses
+/// for email verification and password reset — single-use, short-lived,
+/// deleted (not merely flagged) on consumption so the table never accumulates
+/// forever.
+model MagicLinkToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  email     String
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  ipAddress String?   @map("ip_address")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("magic_link_tokens")
+}
+
+enum MfaDeviceType {
+  TOTP
+  WEBAUTHN
+}
+
+/// AM plan section 9/14. `totpSecretEnc` is AES-256-GCM ciphertext
+/// (EncryptionService), not plaintext — this is the one MFA field that is a
+/// genuine ongoing secret (unlike recovery codes, which are hashed like a
+/// password since they are only ever verified, never re-displayed or
+/// re-derived). WebAuthn rows never populate `totpSecretEnc`; TOTP rows never
+/// populate `credentialId`/`publicKey`/`counter`/`transports`.
+model MfaDevice {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  type          MfaDeviceType
+  name          String
+  verified      Boolean       @default(false)
+  totpSecretEnc String?       @map("totp_secret_enc")
+  credentialId  String?       @unique @map("credential_id")
+  publicKey     String?       @map("public_key")
+  counter       Int?          @default(0)
+  transports    String[]      @default([])
+  lastUsedAt    DateTime?     @map("last_used_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mfa_devices")
+}
+
+/// AM plan section 9: each code is single-use (`usedAt` set, never deleted —
+/// kept as evidence of use like Session.revokedAt) and Argon2id-hashed like a
+/// password, since a human will type it manually the same way a password is
+/// typed, not have it extracted from a database the way an API key would be.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
+}
+
+/// AM plan section 9 "MFA During Login": a short-lived bridging token between
+/// "identity verified, MFA still required" and "fully authenticated." This is
+/// deliberately an opaque hashed DB token (same pattern as MagicLinkToken),
+/// NOT a second JWT type — AuthGuard's claims validation only checks
+/// for the presence of sub/org_id/role/sid/email, so a distinct "MFA-pending"
+/// JWT would need its own discriminator to avoid being accidentally accepted
+/// as a full access token by every other protected route. A DB-backed opaque
+/// token sidesteps that class of bug entirely: it is verified by exactly one
+/// code path (MfaService.completeChallenge) and nothing else recognizes it.
+model MfaChallenge {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  organizationId String?      @map("organization_id") @db.Uuid
+  tokenHash      String       @unique @map("token_hash")
+  rememberMe     Boolean      @default(false) @map("remember_me")
+  expiresAt      DateTime     @map("expires_at")
+  consumedAt     DateTime?    @map("consumed_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mfa_challenges")
+}
+
+/// AM plan section 9 WebAuthn flow: the server-generated challenge must
+/// outlive the single request that created it (the browser's
+/// navigator.credentials call happens in between) but only briefly — this
+/// is the same short-lived-bridging-state pattern as MfaChallenge, scoped to
+/// one WebAuthn ceremony rather than one login attempt.
+model WebauthnChallenge {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  challenge String
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("webauthn_challenges")
+}
