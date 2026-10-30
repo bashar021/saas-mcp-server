@@ -310,6 +310,63 @@ Still pending — do not mark CTX complete:
 - **Tenant transaction adoption and RLS enforcement:** the helper exists, but business-data services and tenant-protected tables/policies are not yet delivered by TOOL/BACK/ISO/RLS. No claim of tenant data isolation is made.
 - **Production rollout and recovery gates:** isolated migration rehearsal, RLS A-vs-B tests, pool behavior under RLS, and staging/canary evidence remain pending.
 
+## ISO — Partial (verified isolation inventory and threat findings; implementation gate pending)
+
+Scope: `data-isolation-architecture-plan.md`, bounded by its 2026-10-26 amendment. ISO owns the threat model and tenant foreign-key/index inventory; TENANT owns executable schema migrations and the transaction wrapper. TENANT is still Pending, so this pass does not add RLS, Prisma schema changes, migrations, encryption, or data-lifecycle code. The source schema and checked-in migration chain were inspected; the inventory below reflects the current repository, not the plan's historical MCP/tool tables.
+
+Verified current schema inventory (2026-10-28):
+
+| Current model/table | Classification and organization relation | Existing relevant indexes / integrity observations |
+|---|---|---|
+| `User` / `users` | Global identity; no organization discriminator | `email` and `normalizedEmail` unique; status, verification/password-reset expiry, and deletion indexes. |
+| `Organization` / `organizations` | Global tenant directory/control plane | Unique slug; status, plan, and deletion indexes. It must remain resolvable before tenant context exists. |
+| `Membership` / `memberships` | User↔organization association; `organizationId` | Unique `(userId, organizationId)`; indexes `(organizationId, status)` and `(userId, status)`. Auth lookup currently needs this before request context. |
+| `Invitation` / `invitations` | Organization-owned; `organizationId`, plus inviter user | Index `(organizationId, normalizedEmail, acceptedAt)` and expiry. Separate FKs do not prove the inviter is an active member of that same organization; service checks currently provide that invariant. |
+| `Session` / `sessions` | Organization-scoped auth state; `organizationId` and user | Indexes include `(organizationId, revokedAt)` and `(userId, revokedAt)`. Separate user/org FKs do not encode membership consistency at the database layer. AuthGuard reads sessions before the CTX interceptor runs. |
+| `RefreshToken` / `refresh_tokens` | Organization-scoped auth state; `organizationId`, user, and session | Indexes include organization, session/revocation, family/revocation, and expiry. Separate FKs do not guarantee its user/org pair matches its referenced session. |
+| `SsoConfiguration` / `sso_configurations` | One configuration per organization | Unique `organizationId`; organization FK. |
+| `ApiKey` / `api_keys` | Organization-scoped auth state; `organizationId`, creator user | Index `(organizationId, revokedAt)`. Separate FKs do not prove the creator is a member of that organization; AuthGuard resolves API keys before CTX. |
+| `MfaChallenge` / `mfa_challenges` | User auth state with optional `organizationId` | Index on user only; no organization-leading index despite organization-scoped revocation/access paths. User/org consistency is not a composite DB constraint. |
+| `RefreshToken`, `Session`, `ApiKey`, `Invitation`, `SsoConfiguration`, `Membership` | Tenant-associated rows, but currently no RLS policies | Each has an organization FK, but row visibility currently relies on application paths and explicit query predicates. |
+| `PasswordHistory`, `OAuthAccount`, `MagicLinkToken`, `MfaDevice`, `RecoveryCode`, `WebauthnChallenge` | User/account-scoped pre-tenant identity/auth records; no organization discriminator | Their ownership is by user or email and they participate in authentication/bootstrap flows. Do not mark as tenant RLS tables without a reviewed user/global access contract. |
+
+Threat and architecture findings:
+
+- No checked-in migration enables RLS or creates a tenant policy. The current schema contains 15 AUTH/organization models and no TOOL/BACK/PII data-plane models, so the plan's old table-by-table MCP/tool migration list is not applicable to this repository state.
+- The repository uses the canonical `app.tenant_id` setting through CTX's transaction callback. The plan's historical `app.current_org_id`, per-query `SET LOCAL`, and Prisma-extension examples conflict with the execution amendment and are not implemented.
+- Compose creates a restricted runtime role with `NOSUPERUSER`, `NOBYPASSRLS`, and no inherited roles, separate from the bootstrap migration identity. However, migrations currently use the bootstrap `POSTGRES_USER`; a dedicated non-superuser migration role and verified production role grants are not evidenced here.
+- The application-set custom GUC is transaction-local and parameterized, but PostgreSQL custom settings are not an unforgeable identity boundary against arbitrary SQL executed as the runtime role. RLS can defend against omitted tenant predicates; it must not be represented as protection from a fully exploitable arbitrary-SQL injection unless a separately reviewed database-authenticated context design is adopted.
+- Authentication creates an ordering constraint: `AuthGuard` and its session/API-key lookups execute before the global tenant interceptor. Applying deny-by-default RLS to those lookups without an explicitly authorized identity-bootstrap path would break login, refresh, JWT validation, and API-key authentication. No broad bypass role or caller-controlled platform flag was added; the execution contract supersedes the plan's older BYPASSRLS examples.
+- Candidate integrity work for TENANT: enforce session↔membership organization/user consistency; enforce refresh-token↔session user/org consistency; ensure API-key creator and invitation inviter belong to the same organization; and ensure optional MFA challenge organization matches the challenged user's membership when present. These are inventory findings, not migrations in this ISO-owned slice.
+- Candidate index for TENANT: add an organization-leading index for `MfaChallenge.organizationId` if retained as an organization-filtered lookup/revocation path. Existing `Membership`, `Invitation`, `Session`, `ApiKey`, and `SsoConfiguration` organization access paths already have suitable leading/unique indexes. Reassess `RefreshToken.organizationId` versus `(organizationId, revokedAt)` against measured query plans before adding a redundant composite index.
+- Future tenant-owned TOOL/BACK/AUDIT/PII tables must use organization-leading composite uniqueness/indexes and tenant-consistent parent references; the concrete inventory must be refreshed when those owning schemas exist, before RLS rollout.
+
+Still pending — do not mark ISO complete:
+
+- **Prerequisite:** TENANT remains Pending; this plan's required completed gate is not met.
+- **Executable data isolation:** no tenant tables/policies, RLS enable/force migration, RLS integration tests under the actual runtime role, or A/B CRUD and connection-reuse tests exist. These are TENANT/RLS execution work, not delivered by this inventory.
+- **Migration/recovery evidence:** no isolated populated-database RLS rollout/rollback rehearsal or canary evidence exists.
+- **Encryption, backup/restore, per-tenant export/deletion, noisy-neighbor controls, and query performance validation:** remain with their owning plans and require real tenant data and operational contracts; no speculative implementation was added.
+
+## RLS — Blocked by required TENANT gate (no implementation claimed)
+
+Scope: `rls-automated-query-scoping-plan.md`, bounded by its 2026-10-26 amendment and `plan-execution-contract.md`. The amendment requires completed TENANT and says this module must consume TENANT's transaction wrapper. `modules.md` currently lists TENANT as Pending; CTX and ISO are also pending/partial, and no tenant data-plane models or RLS policies exist. Therefore this pass makes no Prisma extension, policy, migration, or runtime wiring changes.
+
+Verified current state (2026-10-28):
+
+- `backend/src/database/with-tenant-transaction.ts` provides the callback transaction boundary with parameterized, transaction-local `app.tenant_id`; it is not yet used by tenant-owned application data services.
+- `backend/src/database/database.module.ts` composes metrics, soft-delete, and N+1 query extensions only. There is no tenant query-scoping extension, tenant-scoped Prisma client, or RLS extension registered.
+- The Prisma schema currently has AUTH/organization models only. Auth/session/API-key queries occur before or during identity bootstrap, so registering a global tenant filter against those models without an explicitly designed bootstrap access path risks breaking login, refresh, and request authentication.
+- No checked-in migration contains `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, or `CREATE POLICY`. The role setup gives the runtime role `NOBYPASSRLS`, but no tenant RLS behavior is currently active to verify.
+- The plan's acceptance gate (policies on every registered tenant table plus raw/nested/bulk operation tests and matching ownership constraints) and recovery gate (runtime-role CRUD isolation, connection reuse, rollback, and rollout evidence) cannot be truthfully met against the present schema.
+
+Required before implementation can resume:
+
+- Complete TENANT and publish its authoritative tenant-model registry, transaction integration, and safe identity-bootstrap decision; retain the plan-execution contract's single transaction client invariant.
+- Deliver tenant-owned tables and their tenant-consistent foreign keys/indexes. The ISO inventory's auth-associated tables are not automatically safe RLS candidates because AuthGuard and public auth flows query them before tenant context is established.
+- Then implement and register operation scoping only for approved tenant models, with explicit handling/tests for unique, bulk, nested, relation, aggregate/groupBy, and raw-query behavior; add RLS drift detection against the approved registry and actual catalog.
+- Close the plan's actual-runtime-role CRUD, foreign-tenant relation, rollback, and pooled-connection reuse tests, followed by isolated migration/recovery evidence. Keep RLS Pending until those gates pass.
+
 ## Remaining modules — Pending
 
 Use modules.md for module ownership and ordering. Installed auth libraries and identity tables do not constitute completed AUTH implementation. No subsequent module is marked complete.
