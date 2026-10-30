@@ -1,0 +1,154 @@
+name: MCP backend CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: mcp-backend-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend CI (PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://ci_user:ci_password@localhost:5432/mcp_ci?schema=public
+      NODE_ENV: test
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: mcp_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d mcp_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository history for secrets
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate and validate Prisma client/schema
+        run: |
+          npm run prisma:generate
+          npm run prisma:validate
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests with coverage
+        run: npm run test:ci
+
+      - name: Check committed migrations against Prisma schema
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          createdb -h localhost -U ci_user mcp_ci_shadow
+          npx prisma migrate diff \
+            --from-schema-datamodel prisma/schema.prisma \
+            --to-migrations prisma/migrations \
+            --shadow-database-url "postgresql://ci_user:ci_password@localhost:5432/mcp_ci_shadow?schema=public" \
+            --exit-code
+
+      - name: Apply migrations to an empty PostgreSQL 17 database
+        run: |
+          start=$(date +%s)
+          npm run prisma:deploy
+          duration=$(( $(date +%s) - start ))
+          echo "Migration duration: ${duration}s"
+          if [ "$duration" -gt 60 ]; then
+            echo "::error::Migrations took ${duration}s (budget: 60s)."
+            exit 1
+          fi
+
+      - name: PostgreSQL integration tests
+        run: npm run test:integration
+
+      - name: Build production backend
+        run: npm run build
+
+      - name: Report high severity production dependency findings
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+      - name: Block critical production dependency findings
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Scan tracked foundation files for common secret signatures
+        working-directory: .
+        shell: bash
+        run: |
+          if git grep -nEI '(-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]+)' -- backend/src docker compose.yaml; then
+            echo 'Potential committed secret detected.' >&2
+            exit 1
+          fi
+
+  backend-artifact:
+    name: Build immutable backend artifact
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build backend-only image for this commit
+        env:
+          IMAGE_TAG: mcp-backend:${{ github.sha }}
+        run: |
+          docker build \
+            --file docker/backend.Dockerfile \
+            --tag "$IMAGE_TAG" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            .
+          docker image inspect "$IMAGE_TAG" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -Fx "$GITHUB_SHA"
+          docker save "$IMAGE_TAG" --output backend-image.tar
+          sha256sum backend-image.tar > backend-image.tar.sha256
+          sha256sum --check backend-image.tar.sha256
+
+      - name: Upload immutable image artifact
+        uses: actions/upload-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.6.2
+        with:
+          name: backend-image-${{ github.sha }}
+          path: |
+            backend-image.tar
+            backend-image.tar.sha256
+          if-no-files-found: error
+          retention-days: 90

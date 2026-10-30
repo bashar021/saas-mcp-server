@@ -17,9 +17,7 @@ import { SessionService } from "./session.service";
 @ApiTags("sessions")
 @Controller("auth/sessions")
 export class SessionController {
-  constructor(
-    private readonly sessions: SessionService,
-  ) {}
+  constructor(private readonly sessions: SessionService) {}
 
   @Get()
   async list(@CurrentUser() user: AuthenticatedUser) {
@@ -46,10 +44,7 @@ export class SessionController {
   }
 
   @Get(":id")
-  async get(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param("id") id: string,
-  ) {
+  async get(@CurrentUser() user: AuthenticatedUser, @Param("id") id: string) {
     this.requireInteractiveSession(user);
     const sessions = await this.sessions.getActiveSessionsForUser(
       user.userId,

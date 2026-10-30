@@ -35,9 +35,7 @@ import { SsoService } from "./sso.service";
 @Controller("auth/sso")
 @UseGuards(AuthRateLimitGuard)
 export class SsoController {
-  constructor(
-    private readonly ssoService: SsoService,
-  ) {}
+  constructor(private readonly ssoService: SsoService) {}
 
   @Public()
   @Get(":orgSlug")

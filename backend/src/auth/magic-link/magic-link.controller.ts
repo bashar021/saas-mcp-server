@@ -34,9 +34,7 @@ import { MagicLinkService } from "./magic-link.service";
 @Controller("auth/magic-link")
 @UseGuards(AuthRateLimitGuard)
 export class MagicLinkController {
-  constructor(
-    private readonly magicLinkService: MagicLinkService,
-  ) {}
+  constructor(private readonly magicLinkService: MagicLinkService) {}
 
   @Public()
   @Throttle({ magicLinkRequest: { limit: 3, ttl: 60 * 60 * 1000 } })

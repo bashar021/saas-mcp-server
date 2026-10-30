@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+case "${1:-serve}" in
+  migrate)
+    if [ -z "${DATABASE_MIGRATION_URL:-}" ]; then
+      echo "DATABASE_MIGRATION_URL must be set to the dedicated migration-role connection string" >&2
+      exit 64
+    fi
+    export DATABASE_URL="$DATABASE_MIGRATION_URL"
+    exec ./node_modules/.bin/prisma migrate deploy
+    ;;
+  serve)
+    exec node dist/main.js
+    ;;
+  *)
+    echo "Usage: container [serve|migrate]" >&2
+    exit 64
+    ;;
+esac

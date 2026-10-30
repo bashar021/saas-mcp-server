@@ -1,0 +1,10 @@
+title = "Project Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# This test file deliberately contains invalid PEM markers to exercise
+# production environment validation; the values are non-keys and contain no
+# signing material. Keep the exception limited to the fixture file.
+[allowlist]
+paths = ['''(^|/)backend/test/environment\.spec\.ts$''']

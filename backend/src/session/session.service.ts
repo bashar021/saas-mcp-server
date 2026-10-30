@@ -371,9 +371,7 @@ export class SessionService {
       });
       return ids.length;
     });
-    this.logger.log(
-      `Revoked ${count} sessions for user ${userId}: ${reason}`,
-    );
+    this.logger.log(`Revoked ${count} sessions for user ${userId}: ${reason}`);
     return count;
   }
 
@@ -422,10 +420,7 @@ export class SessionService {
     );
     const result = await this.prisma.session.deleteMany({
       where: {
-        OR: [
-          { expiresAt: { lt: cutoff } },
-          { revokedAt: { lt: cutoff } },
-        ],
+        OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }],
       },
     });
     this.logger.log(`Cleaned up ${result.count} expired/revoked sessions`);

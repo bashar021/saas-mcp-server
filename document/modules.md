@@ -27,7 +27,7 @@ Stage labels are scheduling groups. Use the dependency IDs below for the exact o
 | DB | A | [database-operations](database-operations-plan.md) | PG | Partial |
 | GW | A | [api-gateway-rate-limiting](api-gateway-rate-limiting-plan.md) | SCAF, DEC | Complete |
 | OBS | A | [observability-stack](observability-stack-plan.md) | GW | Complete |
-| CI | A | [devops-deployment-pipeline](devops-deployment-pipeline-plan.md) | SCAF, PG | Pending |
+| CI | A | [devops-deployment-pipeline](devops-deployment-pipeline-plan.md) | SCAF, PG | In progress |
 | AUTH | B | [authentication-infrastructure-gap](authentication-infrastructure-gap-plan.md) | DEC, DB, GW | Complete |
 | AM | B | [authentication-methods](authentication-methods-plan.md) | AUTH | Complete |
 | SESSION | B | [session-token-architecture](session-token-architecture-plan.md) | AUTH | Pending |

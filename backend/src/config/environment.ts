@@ -128,12 +128,7 @@ const environmentSchema = z
       .min(5 * 60 * 1000)
       .max(24 * 60 * 60 * 1000)
       .default(30 * 60 * 1000),
-    SESSION_RETENTION_DAYS: z.coerce
-      .number()
-      .int()
-      .min(1)
-      .max(365)
-      .default(30),
+    SESSION_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     CORS_ORIGINS: z
       .string()
       .default("")

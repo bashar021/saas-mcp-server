@@ -125,7 +125,10 @@ export class MfaService {
       where: { id: challenge.userId },
     });
     const membership = challenge.organizationId
-      ? await this.authService.resolveMembershipForOrganization(user.id, challenge.organizationId)
+      ? await this.authService.resolveMembershipForOrganization(
+          user.id,
+          challenge.organizationId,
+        )
       : await this.authService.resolvePrimaryMembership(user.id);
     if (!membership) {
       throw new ForbiddenException("No active organization membership");

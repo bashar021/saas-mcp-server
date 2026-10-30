@@ -260,9 +260,7 @@ export class AuthService {
     const refreshTokenTtlMs = meta.rememberMe
       ? this.tokenService.rememberMeRefreshTokenTtlMs
       : this.tokenService.refreshTokenTtlMs;
-    const refreshExpiresAt = new Date(
-      Date.now() + refreshTokenTtlMs,
-    );
+    const refreshExpiresAt = new Date(Date.now() + refreshTokenTtlMs);
     const session = await this.sessionService.create({
       userId: user.id,
       organizationId: membership.organizationId,
@@ -280,8 +278,14 @@ export class AuthService {
     });
     const authMethod = meta.authMethod ?? "PASSWORD";
     this.metrics.sessionCreatedTotal.inc({ auth_method: authMethod });
-    this.metrics.tokenIssuedTotal.inc({ type: "access", auth_method: authMethod });
-    this.metrics.tokenIssuedTotal.inc({ type: "refresh", auth_method: authMethod });
+    this.metrics.tokenIssuedTotal.inc({
+      type: "access",
+      auth_method: authMethod,
+    });
+    this.metrics.tokenIssuedTotal.inc({
+      type: "refresh",
+      auth_method: authMethod,
+    });
 
     const tokenPayload: AccessTokenPayload = {
       sub: user.id,
@@ -331,13 +335,23 @@ export class AuthService {
   ): Promise<ResolvedMembership | null> {
     const membership = await this.prisma.membership.findUnique({
       where: { userId_organizationId: { userId, organizationId } },
-      include: { organization: { select: { name: true, slug: true, status: true } } },
+      include: {
+        organization: { select: { name: true, slug: true, status: true } },
+      },
     });
-    if (!membership || membership.status !== "ACTIVE" || membership.organization.status !== "ACTIVE") return null;
+    if (
+      !membership ||
+      membership.status !== "ACTIVE" ||
+      membership.organization.status !== "ACTIVE"
+    )
+      return null;
     return {
       organizationId: membership.organizationId,
       role: membership.role,
-      organization: { name: membership.organization.name, slug: membership.organization.slug },
+      organization: {
+        name: membership.organization.name,
+        slug: membership.organization.slug,
+      },
     };
   }
 
@@ -351,7 +365,9 @@ export class AuthService {
       this.prisma.user.findUnique({ where: { id: userId } }),
       this.prisma.membership.findUnique({
         where: { userId_organizationId: { userId, organizationId } },
-        include: { organization: { select: { name: true, slug: true, status: true } } },
+        include: {
+          organization: { select: { name: true, slug: true, status: true } },
+        },
       }),
       this.prisma.session.findFirst({
         where: { id: currentSessionId, userId, revokedAt: null },
@@ -361,7 +377,11 @@ export class AuthService {
     if (!user || user.status !== "ACTIVE") {
       throw new ForbiddenException("Account is not active");
     }
-    if (!membership || membership.status !== "ACTIVE" || membership.organization.status !== "ACTIVE") {
+    if (
+      !membership ||
+      membership.status !== "ACTIVE" ||
+      membership.organization.status !== "ACTIVE"
+    ) {
       throw new ForbiddenException("Organization membership is not active");
     }
     return this.establishSession(
@@ -369,9 +389,16 @@ export class AuthService {
       {
         organizationId: membership.organizationId,
         role: membership.role,
-        organization: { name: membership.organization.name, slug: membership.organization.slug },
+        organization: {
+          name: membership.organization.name,
+          slug: membership.organization.slug,
+        },
       },
-      { ...meta, authMethod: "ORG_SWITCH", rememberMe: currentSession?.rememberMe ?? false },
+      {
+        ...meta,
+        authMethod: "ORG_SWITCH",
+        rememberMe: currentSession?.rememberMe ?? false,
+      },
     );
   }
 
@@ -461,7 +488,11 @@ export class AuthService {
   async refreshTokens(
     rawRefreshToken: string,
     meta: { ipAddress: string; userAgent: string },
-  ): Promise<{ loginResult: LoginResult; refreshToken: string; refreshTokenExpiresAt: Date }> {
+  ): Promise<{
+    loginResult: LoginResult;
+    refreshToken: string;
+    refreshTokenExpiresAt: Date;
+  }> {
     const tokenHash = this.tokenService.hashRefreshToken(rawRefreshToken);
     const successor = this.tokenService.generateRefreshToken();
     const rotated = await this.sessionService.rotateRefreshToken({
@@ -469,7 +500,9 @@ export class AuthService {
       newHash: successor.hash,
       // SessionService caps this at the absolute expiry for the session; the
       // maximum TTL permits both standard and remember-me sessions to rotate.
-      newExpiresAt: new Date(Date.now() + this.tokenService.rememberMeRefreshTokenTtlMs),
+      newExpiresAt: new Date(
+        Date.now() + this.tokenService.rememberMeRefreshTokenTtlMs,
+      ),
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });
@@ -480,8 +513,14 @@ export class AuthService {
       sid: rotated.principal.sessionId,
       email: rotated.principal.email,
     });
-    this.metrics.tokenIssuedTotal.inc({ type: "access", auth_method: "refresh" });
-    this.metrics.tokenIssuedTotal.inc({ type: "refresh", auth_method: "refresh" });
+    this.metrics.tokenIssuedTotal.inc({
+      type: "access",
+      auth_method: "refresh",
+    });
+    this.metrics.tokenIssuedTotal.inc({
+      type: "refresh",
+      auth_method: "refresh",
+    });
 
     this.metrics.tokenRefreshTotal.inc({ status: "success" });
 

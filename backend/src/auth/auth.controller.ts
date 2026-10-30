@@ -120,10 +120,11 @@ export class AuthController {
       throw new UnauthorizedException("Refresh token cookie is required");
     }
 
-    const { loginResult, refreshToken, refreshTokenExpiresAt } = await this.authService.refreshTokens(
-      rawRefreshToken,
-      requestMeta(request),
-    );
+    const { loginResult, refreshToken, refreshTokenExpiresAt } =
+      await this.authService.refreshTokens(
+        rawRefreshToken,
+        requestMeta(request),
+      );
     response.cookie(
       REFRESH_TOKEN_COOKIE_NAME,
       refreshToken,
@@ -144,7 +145,9 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     if (isApiKeySessionId(user.sessionId)) {
-      throw new UnauthorizedException("Organization switching requires an interactive session");
+      throw new UnauthorizedException(
+        "Organization switching requires an interactive session",
+      );
     }
     const outcome = await this.authService.switchOrganization(
       user.userId,
@@ -156,7 +159,11 @@ export class AuthController {
       },
     );
     if (outcome.kind === "mfa_required") {
-      return { mfaRequired: true, mfaToken: outcome.mfaToken, methods: outcome.methods };
+      return {
+        mfaRequired: true,
+        mfaToken: outcome.mfaToken,
+        methods: outcome.methods,
+      };
     }
     response.cookie(
       REFRESH_TOKEN_COOKIE_NAME,

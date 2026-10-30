@@ -28,6 +28,12 @@ PostgreSQL data persists in the named `mcp_postgres_data` volume. `down` preserv
 
 The container uses separate database identities: `POSTGRES_USER` owns migrations while the API connects through the restricted `APP_DATABASE_USER`. Keep both passwords private and URL-safe for this local Compose setup.
 
+## Backend deployment image
+
+`docker/backend.Dockerfile` builds the backend-only runtime image used by CI. The workflow is configured to label it with the source commit SHA, save it as `backend-image-<sha>`, and verify its SHA-256 checksum. The image health check calls `/health/ready`. GitHub retains each artifact for 90 days; this archive is a bootstrap artifact, not a permanent registry. Keep the prior compatible image archive before a deploy so it can be restored by its exact commit SHA.
+
+The image has separate commands for the deployment phases. Run `docker run --rm -e DATABASE_MIGRATION_URL="$DATABASE_MIGRATION_URL" mcp-backend:<sha> migrate` as a one-shot migration job, with `DATABASE_MIGRATION_URL` pointing to the dedicated migration role. After migration succeeds, start the same image with the runtime `DATABASE_URL` and the other production configuration; the default `serve` command never runs migrations. Point the deployment platform's readiness gate at `/health/ready`; restore the prior image SHA if the health gate fails, while leaving the database schema in place. Use backward-compatible expand/contract migrations so that the restored application can use the migrated schema.
+
 Create and verify a recoverable local backup without replacing the live database:
 
 ```sh

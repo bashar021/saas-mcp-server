@@ -74,8 +74,12 @@ describe("SESSION architecture (live PostgreSQL)", () => {
       }),
     ]);
 
-    expect(attempts.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
-    expect(attempts.filter(({ status }) => status === "rejected")).toHaveLength(1);
+    expect(
+      attempts.filter(({ status }) => status === "fulfilled"),
+    ).toHaveLength(1);
+    expect(attempts.filter(({ status }) => status === "rejected")).toHaveLength(
+      1,
+    );
     const persisted = await prisma.session.findUniqueOrThrow({
       where: { id: session.id },
       include: { refreshTokens: true },
