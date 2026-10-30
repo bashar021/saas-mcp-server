@@ -66,6 +66,10 @@ export class HttpMetricsInterceptor implements NestInterceptor {
 
   private routeLabel(request: Request): string {
     const routePath = (request.route as { path?: string } | undefined)?.path;
-    return routePath ?? request.path;
+    // Never fall back to request.path: an unmatched route may contain
+    // arbitrary user-controlled IDs, creating an unbounded number of label
+    // values in Prometheus. A single stable bucket preserves visibility into
+    // unmatched traffic without adding cardinality.
+    return typeof routePath === "string" ? routePath : "__unmatched__";
   }
 }

@@ -10,7 +10,7 @@ FROM postgres:17-bookworm
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
   && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-  && apt-get install -y --no-install-recommends nodejs tini gosu \
+  && apt-get install -y --no-install-recommends nodejs tini gosu postgresql-17-pgaudit \
   && apt-get purge -y --auto-remove curl gnupg \
   && rm -rf /var/lib/apt/lists/*
 

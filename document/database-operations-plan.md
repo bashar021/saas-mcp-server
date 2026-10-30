@@ -13,8 +13,8 @@
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
-> **Last updated**: 2026-10-26
+> **Status**: Partial — see the executable chunk register in [implementation-status.md](implementation-status.md#stage-0--baseline-decisions-and-bootable-platform) for verified completion and dependency-bound work.
+> **Last reviewed**: 2026-10-30
 > **Scope**: The foundational PostgreSQL + Prisma infrastructure layer that EVERY module stores data through. Covers: `DatabaseModule` + `PrismaService` (connection lifecycle, logging, metrics, extension chaining, multi-client for RLS), Prisma migration workflow (ordering 62 models, CI validation, rollback strategy), PgBouncer (transaction-mode pooling for production), read replica routing (`ReadReplicaPrismaService` for analytics/export queries), `postgres_exporter` monitoring (connection pool, active queries, table bloat, vacuum stats, replication lag), database health checks (beyond PING — pool utilization, slow queries, replication), seed data orchestration (unified runner, environment-specific, dependency-ordered), query optimization infrastructure (slow query detection, `pg_stat_statements` dashboard, EXPLAIN regression in CI, N+1 detection via Prisma middleware), RLS completion (policies for ALL 34 tenant-scoped tables, not just the 14 from Data Isolation), soft delete pattern (Prisma client extension with `deletedAt` filter), vacuum/analyze tuning (autovacuum per-table config for hot tables), deadlock detection + prevention, database user/role management (migration user vs. app user vs. readonly user vs. platform admin), backup operations (automated testing, restore drills, cross-region, per-tenant export), and schema documentation (automated ERD generation). This module provides the implementation that 28 other modules depend on but none define.  
 > **NOT to be confused with**: Individual module schemas (what models exist and why). Those modules define WHAT data to store. This module defines HOW — the infrastructure, connection management, performance, operations, and resilience layer beneath all of them.  
 > **Depends on**: PG; authoritative gates are listed above and in [modules.md](modules.md).
@@ -2008,6 +2008,17 @@ pgAudit:
 ├─ Used for: SOC 2 evidence (who changed the schema? who modified roles?)
 ├─ Separate from: application-level AuditLog (who did what in the app)
 └─ Why both: app audit = user actions; pgAudit = infrastructure actions
+
+LOCAL IMPLEMENTATION NOTE (2026-10-30):
+├─ pgAudit is preloaded and enabled for DDL,ROLE in the local PostgreSQL 17
+│  container; Docker JSON log rotation bounds local retention.
+├─ Credential-bearing CREATE/ALTER ROLE reconciliation runs in sessions with
+│  pgAudit and statement logging disabled, including after restarts when the
+│  persisted global pgAudit setting is active.
+├─ Local exporter uses a dedicated pg_monitor-only login; its password is
+│  required from the untracked backend/.env file.
+└─ Central audit-log collection, retention/review ownership, and production
+   role/migration separation remain deployment work (B00.12/B00.15).
 
 pg_trgm:
 ├─ Purpose: trigram-based text search (fuzzy matching)

@@ -19,7 +19,7 @@
           "legendFormat": "{{state}}"
         }
       ],
-      "description": "Reuses PrismaService.getConnectionPoolStats() (the same pg_stat_activity query already exposed on GET /health/ready), polled every 10s. There is no postgres_exporter in this deployment — database-operations-plan.md defers it to this module to avoid a competing collector."
+      "description": "Application-side pool view from PrismaService.getConnectionPoolStats(); PostgreSQL server-wide statistics are collected separately by the dedicated postgres_exporter."
     },
     {
       "id": 2,
@@ -87,6 +87,50 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [{ "expr": "mcp_nodejs_active_handles_total" }]
+    },
+    {
+      "id": 7,
+      "title": "PostgreSQL Connections by State",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "pg_stat_activity_count",
+          "legendFormat": "{{state}}"
+        }
+      ],
+      "description": "Connection states visible to the dedicated pg_monitor exporter role."
+    },
+    {
+      "id": 8,
+      "title": "PostgreSQL Transactions",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "rate(pg_stat_database_xact_commit[5m])",
+          "legendFormat": "commits/sec"
+        },
+        {
+          "expr": "rate(pg_stat_database_xact_rollback[5m])",
+          "legendFormat": "rollbacks/sec"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "PostgreSQL Deadlocks",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "rate(pg_stat_database_deadlocks[5m])",
+          "legendFormat": "deadlocks/sec"
+        }
+      ]
     }
   ]
 }

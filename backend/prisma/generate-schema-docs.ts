@@ -8,7 +8,8 @@ import { Prisma } from "@prisma/client";
  * that tool shells out to Graphviz, which is an extra native dependency this
  * project does not otherwise need. This script introspects the same DMMF
  * data Prisma Client already loads and emits a deterministic Markdown
- * reference (models, fields, relations, indexes) to docs/schema.md.
+ * reference (models, fields, relations, indexes) and Mermaid ERD to
+ * docs/schema.md.
  *
  * Run via `npm run db:docs`. Regenerate after any schema.prisma change.
  */
@@ -46,12 +47,16 @@ function generateDocs(): string {
       lines.push("**Relations**", "");
       for (const relation of relations) {
         const direction = relation.isList ? "has many" : "belongs to";
-        lines.push(`- ${direction} \`${relation.type}\` via \`${relation.name}\``);
+        lines.push(
+          `- ${direction} \`${relation.type}\` via \`${relation.name}\``,
+        );
       }
       lines.push("");
     }
 
-    const uniqueIndexes = model.uniqueFields.filter((fields) => fields.length > 1);
+    const uniqueIndexes = model.uniqueFields.filter(
+      (fields) => fields.length > 1,
+    );
     if (uniqueIndexes.length > 0) {
       lines.push("**Composite unique constraints**", "");
       for (const fields of uniqueIndexes) {
@@ -60,6 +65,45 @@ function generateDocs(): string {
       lines.push("");
     }
   }
+
+  lines.push("## Entity Relationship Diagram", "", "```mermaid", "erDiagram");
+  const emittedRelations = new Set<string>();
+  const relationFields = models.flatMap((model) =>
+    model.fields
+      .filter((field) => field.kind === "object")
+      .map((relation) => ({ model, relation })),
+  );
+  relationFields.sort(
+    (a, b) =>
+      Number((b.relation.relationFromFields?.length ?? 0) > 0) -
+      Number((a.relation.relationFromFields?.length ?? 0) > 0),
+  );
+  for (const { model, relation } of relationFields) {
+    const target = relation.type;
+    const relationFromFields = relation.relationFromFields ?? [];
+    const relationName = relation.relationName ?? `${model.name}_${target}`;
+    const relationKey = [relationName, ...[model.name, target].sort()].join(
+      ":",
+    );
+    if (emittedRelations.has(relationKey)) continue;
+    emittedRelations.add(relationKey);
+
+    if (relationFromFields.length > 0) {
+      const foreignKeyIsUnique = relationFromFields.every((fieldName) =>
+        model.fields.some(
+          (field) => field.name === fieldName && (field.isUnique || field.isId),
+        ),
+      );
+      const referencingCardinality = foreignKeyIsUnique ? "o|" : "o{";
+      const referencedCardinality = relation.isRequired ? "||" : "o|";
+      lines.push(
+        `${target} ${referencedCardinality}--${referencingCardinality} ${model.name} : "${relationName}"`,
+      );
+    } else if (relation.isList) {
+      lines.push(`${model.name} }o--o{ ${target} : "${relationName}"`);
+    }
+  }
+  lines.push("```", "");
 
   return lines.join("\n");
 }

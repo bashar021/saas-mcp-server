@@ -13,8 +13,13 @@ function fakeResponse(): EventEmitter & { statusCode: number } {
 function fakeContext(
   path: string,
   response: EventEmitter & { statusCode: number },
+  routePath: string | null = path,
 ): ExecutionContext {
-  const request = { method: "GET", path, route: { path } };
+  const request = {
+    method: "GET",
+    path,
+    route: routePath === null ? undefined : { path: routePath },
+  };
   return {
     switchToHttp: () => ({
       getRequest: () => request,
@@ -54,5 +59,28 @@ describe("HttpMetricsInterceptor", () => {
     // *sample* (a labeled data point) proves the excluded path was skipped.
     const output = await metrics.registry.metrics();
     expect(output).not.toMatch(/http_requests_total\{/);
+  });
+
+  it("uses a stable label for unmatched paths instead of raw URLs", async () => {
+    const metrics = new MetricsService();
+    const interceptor = new HttpMetricsInterceptor(metrics);
+    const response = fakeResponse();
+    const context = fakeContext(
+      "/api/v1/users/user-controlled-id-123",
+      response,
+      null,
+    );
+
+    interceptor
+      .intercept(context, { handle: () => of("not found") })
+      .subscribe();
+    response.statusCode = 404;
+    response.emit("finish");
+
+    const output = await metrics.registry.metrics();
+    expect(output).toContain(
+      'http_requests_total{method="GET",path="__unmatched__",status="404"} 1',
+    );
+    expect(output).not.toContain("user-controlled-id-123");
   });
 });

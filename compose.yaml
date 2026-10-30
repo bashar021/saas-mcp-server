@@ -8,6 +8,11 @@ services:
     mem_limit: 1g
     cpus: 2
     pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 4100
@@ -17,6 +22,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env}
       APP_DATABASE_USER: ${APP_DATABASE_USER:?Set APP_DATABASE_USER in backend/.env}
       APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in backend/.env}
+      POSTGRES_EXPORTER_USER: ${POSTGRES_EXPORTER_USER:-mcp_exporter}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?Set a local PostgreSQL exporter password in backend/.env}
       DATABASE_MIGRATION_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public
       DATABASE_URL: postgresql://${APP_DATABASE_USER}:${APP_DATABASE_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public
       CORS_ORIGINS: ${CORS_ORIGINS:-}
@@ -78,7 +85,7 @@ services:
       retries: 6
       start_period: 20s
 
-  # observability-stack-plan.md section 26. Four services, additive to the
+  # observability-stack-plan.md section 26. Monitoring services are additive to the
   # single mcp container — none of them touch its Postgres+API architecture.
   # All ports bind to 127.0.0.1 only, matching the mcp service's own posture.
   prometheus:
@@ -95,6 +102,19 @@ services:
       - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  # database-operations-plan.md section 20. Dedicated pg_monitor-only login;
+  # no host port is published because Prometheus reaches it on the compose network.
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.20.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: mcp:5432/${POSTGRES_DB:-mcp_saas}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_EXPORTER_USER:-mcp_exporter}
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?Set a local PostgreSQL exporter password in backend/.env}
+    depends_on:
+      mcp:
+        condition: service_healthy
 
   loki:
     image: grafana/loki:3.1.0

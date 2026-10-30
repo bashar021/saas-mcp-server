@@ -83,6 +83,14 @@ groups:
 
   - name: mcp-server-database
     rules:
+      - alert: PostgreSQLExporterDown
+        expr: up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "PostgreSQL metrics exporter is unavailable"
+
       - alert: SlowQueries
         expr: |
           histogram_quantile(0.99,

@@ -4,8 +4,8 @@ import { Prisma } from "@prisma/client";
  * DB plan section 5/12 (Prisma Client Extensions — Soft Delete). Any model
  * that declares a `deletedAt` field in schema.prisma is automatically treated
  * as soft-delete: `delete`/`deleteMany` become `update`/`updateMany` setting
- * `deletedAt`, and `findMany`/`findFirst`/`count` exclude soft-deleted rows by
- * default. Introspects the generated DMMF at module load (not hand-maintained)
+ * `deletedAt`, and regular plus throwing read operations/count exclude
+ * soft-deleted rows by default. Introspects the generated DMMF at module load (not hand-maintained)
  * so a future model only needs to add the field to opt in — no code change
  * here. Today this applies to User and Organization; Membership, Session, and
  * PasswordHistory are hard-delete (no `deletedAt` field) by design, matching
@@ -91,10 +91,30 @@ export const softDeleteExtension = Prisma.defineExtension((client) =>
             where: { ...typedArgs.where, deletedAt: null },
           } as never);
         },
+        async findFirstOrThrow({ model, args, query }) {
+          if (!SOFT_DELETE_MODELS.has(model)) {
+            return query(args);
+          }
+          const typedArgs = args as AnyArgs;
+          return query({
+            ...typedArgs,
+            where: { ...typedArgs.where, deletedAt: null },
+          } as never);
+        },
         // Prisma's "filtered unique queries" support non-unique fields inside
         // findUnique's `where` alongside the unique selector, so adding
         // deletedAt here is a safe passthrough rather than a findFirst rewrite.
         async findUnique({ model, args, query }) {
+          if (!SOFT_DELETE_MODELS.has(model)) {
+            return query(args);
+          }
+          const typedArgs = args as AnyArgs;
+          return query({
+            ...typedArgs,
+            where: { ...typedArgs.where, deletedAt: null },
+          } as never);
+        },
+        async findUniqueOrThrow({ model, args, query }) {
           if (!SOFT_DELETE_MODELS.has(model)) {
             return query(args);
           }

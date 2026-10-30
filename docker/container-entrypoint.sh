@@ -25,6 +25,20 @@ if [[ -z "${POSTGRES_USER:-}" || -z "${POSTGRES_PASSWORD:-}" || -z "${POSTGRES_D
   exit 1
 fi
 
+if [[ -z "${POSTGRES_EXPORTER_USER:-}" || -z "${POSTGRES_EXPORTER_PASSWORD:-}" ]]; then
+  echo "POSTGRES_EXPORTER_USER and POSTGRES_EXPORTER_PASSWORD are required for the local PostgreSQL exporter" >&2
+  exit 1
+fi
+
+if [[ ! "$POSTGRES_EXPORTER_USER" =~ ^[a-z_][a-z0-9_]*$ ]]; then
+  echo "POSTGRES_EXPORTER_USER must be a lowercase PostgreSQL identifier" >&2
+  exit 1
+fi
+if [[ "$POSTGRES_EXPORTER_USER" == "$POSTGRES_USER" || "$POSTGRES_EXPORTER_USER" == "$APP_DATABASE_USER" ]]; then
+  echo "POSTGRES_EXPORTER_USER must be distinct from the bootstrap and app roles" >&2
+  exit 1
+fi
+
 if [[ ! "$APP_DATABASE_USER" =~ ^[a-z_][a-z0-9_]*$ ]]; then
   echo "APP_DATABASE_USER must be a lowercase PostgreSQL identifier" >&2
   exit 1
@@ -53,11 +67,11 @@ fi
 # on server start, so it is passed here rather than via ALTER SYSTEM at runtime.
 # log_lock_waits surfaces lock-wait diagnostics in the server log for deadlock
 # investigation. deadlock_timeout keeps PostgreSQL's 1s default.
-# pgaudit is deferred: the bookworm image has it available via apt (unlike the
-# prior alpine base), but no module owns audit configuration yet (AUDIT does
-# not exist) — see document/implementation-status.md.
+# pgAudit logs only DDL and role/privilege changes. Application data changes
+# remain owned by the application audit trail; do not enable WRITE/READ or
+# parameter logging here.
 docker-entrypoint.sh postgres \
-  -c shared_preload_libraries=pg_stat_statements \
+  -c shared_preload_libraries=pg_stat_statements,pgaudit \
   -c pg_stat_statements.max=10000 \
   -c pg_stat_statements.track=top \
   -c log_lock_waits=on \
@@ -97,13 +111,74 @@ for attempt in {1..60}; do
   sleep 1
 done
 
-psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  --set ON_ERROR_STOP=1 --set app_user="$APP_DATABASE_USER" --set app_password="$APP_DATABASE_PASSWORD" <<'SQL'
+# ALTER SYSTEM makes pgaudit.log persistent across restarts. Explicitly disable
+# both audit and statement logging for password-bearing bootstrap sessions,
+# including those later restarts when the persistent audit setting is active.
+role_bootstrap_pgoptions="-c pgaudit.log=none -c log_statement=none"
+PGOPTIONS="$role_bootstrap_pgoptions" psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  --set ON_ERROR_STOP=1 --set bootstrap_user="$POSTGRES_USER" <<'SQL'
+\getenv bootstrap_password POSTGRES_PASSWORD
+SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'bootstrap_user', :'bootstrap_password') \gexec
+SQL
+
+PGOPTIONS="$role_bootstrap_pgoptions" psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  --set ON_ERROR_STOP=1 --set app_user="$APP_DATABASE_USER" <<'SQL'
+\getenv app_password APP_DATABASE_PASSWORD
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'app_user', :'app_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_user') \gexec
 SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'app_user', :'app_password') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'app_user') \gexec
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'app_user') \gexec
+SQL
+
+# A dedicated monitoring login receives PostgreSQL's pg_monitor role only;
+# it is not the runtime application or migration identity.
+PGOPTIONS="$role_bootstrap_pgoptions" psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  --set ON_ERROR_STOP=1 \
+  --set exporter_user="$POSTGRES_EXPORTER_USER" <<'SQL'
+\getenv exporter_password POSTGRES_EXPORTER_PASSWORD
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'exporter_user', :'exporter_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'exporter_user') \gexec
+SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOREPLICATION NOBYPASSRLS', :'exporter_user', :'exporter_password') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'exporter_user') \gexec
+GRANT pg_monitor TO :"exporter_user";
+SQL
+
+# DB plan section 6/17 (Connection Topology, Role Management): an optional
+# least-privilege readonly role for ReadReplicaPrismaService. Only created when
+# both vars are set — most local/dev setups have no replica and do not need it.
+if [[ -n "${READONLY_DATABASE_USER:-}" && -n "${READONLY_DATABASE_PASSWORD:-}" ]]; then
+  if [[ ! "$READONLY_DATABASE_USER" =~ ^[a-z_][a-z0-9_]*$ ]]; then
+    echo "READONLY_DATABASE_USER must be a lowercase PostgreSQL identifier" >&2
+    exit 1
+  fi
+  PGOPTIONS="$role_bootstrap_pgoptions" psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    --set ON_ERROR_STOP=1 \
+    --set ro_user="$READONLY_DATABASE_USER" <<'SQL'
+\getenv ro_password READONLY_DATABASE_PASSWORD
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'ro_user', :'ro_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'ro_user') \gexec
+SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'ro_user', :'ro_password') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'ro_user') \gexec
+SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'ro_user') \gexec
+SELECT format('GRANT SELECT ON ALL TABLES IN SCHEMA public TO %I', :'ro_user') \gexec
+SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO %I', :'ro_user') \gexec
+SQL
+fi
+
+# Create/reconcile credential-bearing roles before enabling pgAudit's ROLE
+# class. PGOPTIONS also suppresses persistent audit/statement logging for
+# these sessions on subsequent starts. Later DDL/role changes remain audited;
+# startup password reconciliation is intentionally not.
+
+# pgAudit must be preloaded, then created before its log setting is enabled.
+# Restrict session auditing to DDL and role/privilege changes; application
+# DML remains the responsibility of the future append-only audit module.
+psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  --set ON_ERROR_STOP=1 <<'SQL'
+CREATE EXTENSION IF NOT EXISTS pgaudit;
+ALTER SYSTEM SET pgaudit.log = 'ddl,role';
+SELECT pg_reload_conf();
 SQL
 
 export DATABASE_URL="${DATABASE_MIGRATION_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public}"
@@ -117,27 +192,6 @@ SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'a
 SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'app_user') \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'app_user') \gexec
 SQL
-
-# DB plan section 6/17 (Connection Topology, Role Management): an optional
-# least-privilege readonly role for ReadReplicaPrismaService. Only created when
-# both vars are set — most local/dev setups have no replica and do not need it.
-if [[ -n "${READONLY_DATABASE_USER:-}" && -n "${READONLY_DATABASE_PASSWORD:-}" ]]; then
-  if [[ ! "$READONLY_DATABASE_USER" =~ ^[a-z_][a-z0-9_]*$ ]]; then
-    echo "READONLY_DATABASE_USER must be a lowercase PostgreSQL identifier" >&2
-    exit 1
-  fi
-  psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-    --set ON_ERROR_STOP=1 \
-    --set ro_user="$READONLY_DATABASE_USER" --set ro_password="$READONLY_DATABASE_PASSWORD" <<'SQL'
-SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'ro_user', :'ro_password')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'ro_user') \gexec
-SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', :'ro_user', :'ro_password') \gexec
-SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'ro_user') \gexec
-SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'ro_user') \gexec
-SELECT format('GRANT SELECT ON ALL TABLES IN SCHEMA public TO %I', :'ro_user') \gexec
-SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO %I', :'ro_user') \gexec
-SQL
-fi
 
 export DATABASE_URL="postgresql://${APP_DATABASE_USER}:${APP_DATABASE_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public"
 gosu postgres node /opt/mcp-backend/dist/main.js &
