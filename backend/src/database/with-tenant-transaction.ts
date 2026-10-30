@@ -36,10 +36,23 @@ export async function withTenantTransaction<T>(
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   const { organizationId } = requireTenantContext();
+  return withOrganizationTransaction(prisma, organizationId, work);
+}
+
+/**
+ * Tenant boundary for deliberately public tenant bootstrap flows (for example,
+ * SAML login selected by a public organization slug). Callers must first
+ * resolve the id from the canonical Organization table; never pass a request
+ * supplied organization id directly. Authenticated request handlers should use
+ * withTenantTransaction instead.
+ */
+export async function withOrganizationTransaction<T>(
+  prisma: PrismaClient,
+  organizationId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
   if (!UUID_PATTERN.test(organizationId)) {
-    throw new Error(
-      `withTenantTransaction: organizationId is not a UUID: ${organizationId}`,
-    );
+    throw new Error(`tenant transaction: organizationId is not a UUID`);
   }
 
   return prisma.$transaction(async (tx) => {

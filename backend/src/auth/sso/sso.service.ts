@@ -3,6 +3,11 @@ import type { MembershipRole } from "@prisma/client";
 import * as samlify from "samlify";
 import { loadEnvironment } from "../../config/environment";
 import { PrismaService } from "../../database/prisma.service";
+import { requireTenantContext } from "../../database/tenant-context.store";
+import {
+  withOrganizationTransaction,
+  withTenantTransaction,
+} from "../../database/with-tenant-transaction";
 import { AccountLinkingService } from "../account-linking.service";
 import { AuthMetricsService } from "../auth-metrics.service";
 import { AuthService, type LoginOutcome } from "../auth.service";
@@ -53,37 +58,48 @@ export class SsoService {
     organizationId: string,
     input: SsoConfigInput,
   ): Promise<void> {
-    await this.prisma.ssoConfiguration.upsert({
-      where: { organizationId },
-      create: {
-        organizationId,
-        entityId: input.entityId,
-        ssoUrl: input.ssoUrl,
-        x509Certificate: input.x509Certificate,
-        attributeMapping: input.attributeMapping ?? {},
-        groupRoleMapping: input.groupRoleMapping ?? {},
-        enabled: input.enabled ?? true,
-      },
-      update: {
-        entityId: input.entityId,
-        ssoUrl: input.ssoUrl,
-        x509Certificate: input.x509Certificate,
-        attributeMapping: input.attributeMapping ?? {},
-        groupRoleMapping: input.groupRoleMapping ?? {},
-        enabled: input.enabled ?? true,
-      },
-    });
+    if (requireTenantContext().organizationId !== organizationId) {
+      throw new UnauthorizedException("SSO organization context mismatch");
+    }
+    await withTenantTransaction(this.prisma, (tx) =>
+      tx.ssoConfiguration.upsert({
+        where: { organizationId },
+        create: {
+          organizationId,
+          entityId: input.entityId,
+          ssoUrl: input.ssoUrl,
+          x509Certificate: input.x509Certificate,
+          attributeMapping: input.attributeMapping ?? {},
+          groupRoleMapping: input.groupRoleMapping ?? {},
+          enabled: input.enabled ?? true,
+        },
+        update: {
+          entityId: input.entityId,
+          ssoUrl: input.ssoUrl,
+          x509Certificate: input.x509Certificate,
+          attributeMapping: input.attributeMapping ?? {},
+          groupRoleMapping: input.groupRoleMapping ?? {},
+          enabled: input.enabled ?? true,
+        },
+      }),
+    );
   }
 
   getConfig(organizationId: string) {
-    return this.prisma.ssoConfiguration.findUnique({
-      where: { organizationId },
-    });
+    if (requireTenantContext().organizationId !== organizationId) {
+      throw new UnauthorizedException("SSO organization context mismatch");
+    }
+    return withTenantTransaction(this.prisma, (tx) =>
+      tx.ssoConfiguration.findUnique({ where: { organizationId } }),
+    );
   }
 
   async deleteConfig(organizationId: string): Promise<void> {
-    await this.prisma.ssoConfiguration.deleteMany({
-      where: { organizationId },
+    if (requireTenantContext().organizationId !== organizationId) {
+      throw new UnauthorizedException("SSO organization context mismatch");
+    }
+    await withTenantTransaction(this.prisma, async (tx) => {
+      await tx.ssoConfiguration.deleteMany({ where: { organizationId } });
     });
   }
 
@@ -129,14 +145,21 @@ export class SsoService {
   private async getEnabledConfigOrThrow(orgSlug: string) {
     const organization = await this.prisma.organization.findUnique({
       where: { slug: orgSlug },
-      include: { ssoConfiguration: true },
+      select: { id: true },
     });
-    if (!organization?.ssoConfiguration?.enabled) {
+    const config = organization
+      ? await withOrganizationTransaction(this.prisma, organization.id, (tx) =>
+          tx.ssoConfiguration.findUnique({
+            where: { organizationId: organization.id },
+          }),
+        )
+      : null;
+    if (!organization || !config?.enabled) {
       throw new UnauthorizedException(
         `SSO is not configured for organization '${orgSlug}'`,
       );
     }
-    return { organization, config: organization.ssoConfiguration };
+    return { organization, config };
   }
 
   /** Builds the SP-initiated AuthnRequest redirect URL. */

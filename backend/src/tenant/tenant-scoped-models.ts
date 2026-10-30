@@ -17,3 +17,12 @@ export const TENANT_SCOPED_MODELS = [
 ] as const;
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];
+
+/**
+ * Models whose database policy and transaction-scoped query path are both
+ * implemented. Keep narrower than TENANT_SCOPED_MODELS: organizationId alone
+ * is not sufficient to make an authentication/bootstrap table RLS-safe.
+ */
+export const RLS_ENABLED_MODELS = ["SsoConfiguration"] as const;
+
+export type RlsEnabledModel = (typeof RLS_ENABLED_MODELS)[number];

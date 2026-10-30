@@ -125,6 +125,10 @@ model Membership {
   updatedAt      DateTime         @updatedAt @map("updated_at")
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitationsSent Invitation[]      @relation("MembershipInviter")
+  sessions        Session[]         @relation("MembershipSessions")
+  apiKeys         ApiKey[]          @relation("MembershipApiKeys")
+  mfaChallenges   MfaChallenge[]    @relation("MembershipMfaChallenges")
 
   @@unique([userId, organizationId])
   @@index([organizationId, status])
@@ -145,6 +149,7 @@ model Invitation {
   createdAt       DateTime       @default(now()) @map("created_at")
   organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invitedBy       User           @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  inviterMembership Membership   @relation("MembershipInviter", fields: [invitedByUserId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "invitations_inviter_membership_fkey")
 
   @@index([organizationId, normalizedEmail, acceptedAt])
   @@index([expiresAt])
@@ -186,6 +191,7 @@ model Session {
   createdAt                DateTime  @default(now()) @map("created_at")
   user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership               Membership @relation("MembershipSessions", fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "sessions_membership_scope_fkey")
   refreshTokens            RefreshToken[]
 
   @@index([userId, revokedAt])
@@ -193,6 +199,9 @@ model Session {
   @@index([familyId])
   @@index([expiresAt])
   @@index([previousRefreshTokenHash])
+  // Composite target prevents a refresh-token row from pointing at a session
+  // belonging to another user, organization, or token family.
+  @@unique([id, userId, organizationId, familyId], map: "sessions_scope_identity_key")
   @@map("sessions")
 }
 
@@ -213,7 +222,7 @@ model RefreshToken {
   createdAt      DateTime  @default(now()) @map("created_at")
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  session        Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session        Session   @relation(fields: [sessionId, userId, organizationId, familyId], references: [id, userId, organizationId, familyId], onDelete: Cascade, onUpdate: Cascade, map: "refresh_tokens_session_scope_fkey")
 
   @@unique([familyId, generation])
   @@index([familyId, revokedAt])
@@ -308,6 +317,7 @@ model ApiKey {
   createdAt       DateTime     @default(now()) @map("created_at")
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy       User         @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  membership      Membership   @relation("MembershipApiKeys", fields: [createdByUserId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "api_keys_creator_membership_fkey")
 
   @@index([organizationId, revokedAt])
   @@map("api_keys")
@@ -396,6 +406,7 @@ model MfaChallenge {
   createdAt      DateTime     @default(now()) @map("created_at")
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership     Membership?  @relation("MembershipMfaChallenges", fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "mfa_challenges_membership_scope_fkey")
 
   @@index([userId])
   @@map("mfa_challenges")

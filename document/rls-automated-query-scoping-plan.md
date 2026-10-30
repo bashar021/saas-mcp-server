@@ -2,7 +2,7 @@
 
 ## Execution amendment — 2026-10-26
 
-- **Plan ID / stage:** RLS / C; implementation remains pending unless the baseline below says partial.
+- **Plan ID / stage:** RLS / C; implementation is partial. Current code has a separate allowlist with `SsoConfiguration` as the sole RLS-enabled model, a transaction-scoped SSO query path, and an authored forced-RLS migration. Database application, actual `mcp_app` verification, catalog drift audit and full operation/isolation coverage remain pending.
 - **Required completed gates:** TENANT. Dependencies refer to delivered interfaces in [modules.md](modules.md), not completed future feature catalogues.
 - **Scope owner:** Own query-operation coverage and RLS drift detection; consume TENANT connection wrapper.
 - **Fresh-start baseline:** As of the 2026-10-26 fresh-start reset ([plan-execution-contract.md](plan-execution-contract.md#scope-decision--fresh-start-no-existing-code-dependency-2026-10-26)), the only files under `mcp/` are `document/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `.gitignore`. This plan is a build spec for an empty filesystem — any references below to "current" source, pre-existing modules, 9-model schema, stub guard, or a running `compose.yaml` are historical; apply this plan to the greenfield build.

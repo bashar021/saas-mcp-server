@@ -3,6 +3,8 @@
 **Status:** Planned; greenfield. No scanner, policy schema, or redaction behavior is assumed to exist.
 **Owner:** PII. **Prerequisites:** BACK. **Consumer:** MCPRT. Tenant policy administration depends on TENANT/RBAC; audit integration depends on AUDIT.
 
+**Tenant schema contract:** Tenant policy/rule/allowlist keys, same-tenant parent references, deterministic uniqueness, lifecycle/versioning, indexes and RLS eligibility follow [B20.4](data-isolation-architecture-plan.md#tenant-data-model-contracts--b204-2026-10-31). Classification catalogs are global reference data; tenant overrides remain tenant-owned rows.
+
 ## Goals and boundaries
 
 Provide deterministic policy evaluation and data minimization for MCP tool inputs and upstream outputs. This module owns classification, allow/deny/redact/mask rules, safe path traversal, and scanner adapters. MCPRT owns when the pipeline runs; BACK owns transport. Policy is default-deny for sensitive classes when configured and must fail closed on scanner/policy errors according to explicit per-rule action. No claim of legal compliance is implied by implementing filters.

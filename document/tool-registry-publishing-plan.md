@@ -8,6 +8,8 @@
 
 Use tenant-scoped Tool, ToolVersion, Publication, and AccessPolicy records. Tool versions are immutable once created; edits create a new version. A tool has at most one active publication, and publication references a version belonging to that same tool and tenant. Enforce these invariants transactionally and with database constraints where supported. Never trust tenant, creator, publisher, or actor identifiers from request bodies; derive principals from authenticated context.
 
+**Tenant schema contract:** required tenant keys, same-tenant BackendService/Tool/ToolVersion references, active-publication uniqueness, indexes, lifecycle and RLS eligibility follow [B20.4](data-isolation-architecture-plan.md#tenant-data-model-contracts--b204-2026-10-31). That contract is normative before Prisma models or migrations are added.
+
 ## Implementation order
 
 1. Define REST resource contracts, pagination/filtering, stable error codes, idempotency behavior, and tenant/actor ownership.

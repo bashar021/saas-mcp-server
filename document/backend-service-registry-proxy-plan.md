@@ -4,6 +4,8 @@
 **Owner:** BACK. **Prerequisites:** TENANT, RBAC, GW, AUDIT. **Consumers:** TOOL, MCPRT.
 **Scope:** tenant-owned registration of upstream HTTP services and a constrained executor boundary. General-purpose, multi-backend SaaS; no Carrum integration or destination-specific authentication behavior.
 
+**Tenant schema contract:** `BackendService.organizationId`, tenant-scoped uniqueness, same-organization Tool references, lifecycle and RLS eligibility follow the normative [B20.4 data-model contract](data-isolation-architecture-plan.md#tenant-data-model-contracts--b204-2026-10-31). Create the Prisma model/migration only after that contract and the credential-reference decision are reflected in the schema review.
+
 ## Architecture and ownership
 
 Separate registry API/domain validation, credential storage/resolution, destination policy, DNS/connect handling, and HTTP execution. TOOL owns method/path/input/output tool contracts. MCPRT owns protocol adaptation. This plan owns backend service configuration and outbound request safety. Store secret references rather than plaintext credentials; use the deployment secret manager selected by DEC. Platform identity tokens are never implicitly forwarded upstream; each backend has an explicit supported credential mode, scope, rotation, and redaction policy.
