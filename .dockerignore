@@ -1,6 +1,9 @@
 .git
 .env
 backend/.env
+docker/staging.env
+docker/staging.runtime.env
+docker/staging.migrator.env
 backend/node_modules
 backend/dist
 backend/coverage

@@ -1,0 +1,132 @@
+name: Provision production database roles
+
+on:
+  workflow_dispatch:
+    inputs:
+      change_reference:
+        description: Approved change or ticket reference
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-db-role-provisioning
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    name: Reconcile and verify production DB roles
+    # Register this runner on the production Compose host or a locked-down
+    # runner with network access to its database and Docker log access.
+    runs-on: [self-hosted, linux, production-db]
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    timeout-minutes: 15
+    env:
+      MCP_PRODUCTION_COMPOSE_PROJECT: ${{ vars.MCP_PRODUCTION_COMPOSE_PROJECT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate protected runner and secret configuration
+        shell: bash
+        env:
+          CHANGE_REFERENCE: ${{ inputs.change_reference }}
+          DATABASE_ADMIN_URL: ${{ secrets.MCP_PRODUCTION_DATABASE_ADMIN_URL }}
+          MIGRATOR_PASSWORD: ${{ secrets.MCP_PRODUCTION_MIGRATOR_PASSWORD }}
+          APP_DATABASE_PASSWORD: ${{ secrets.MCP_PRODUCTION_APP_DATABASE_PASSWORD }}
+          REPORTING_DATABASE_PASSWORD: ${{ secrets.MCP_PRODUCTION_REPORTING_DATABASE_PASSWORD }}
+          BREAKGLASS_DATABASE_PASSWORD: ${{ secrets.MCP_PRODUCTION_BREAKGLASS_DATABASE_PASSWORD }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$CHANGE_REFERENCE" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo 'Invalid change reference.' >&2; exit 64; }
+          for name in MCP_PRODUCTION_COMPOSE_PROJECT DATABASE_ADMIN_URL MIGRATOR_PASSWORD \
+            APP_DATABASE_PASSWORD REPORTING_DATABASE_PASSWORD BREAKGLASS_DATABASE_PASSWORD; do
+            [[ -n "${!name:-}" ]] || { echo "Required production environment value is missing: $name" >&2; exit 64; }
+          done
+          command -v psql >/dev/null
+          command -v docker >/dev/null
+          command -v grep >/dev/null
+          command -v sed >/dev/null
+          project="$MCP_PRODUCTION_COMPOSE_PROJECT"
+          ids=$(docker ps --filter "label=com.docker.compose.project=$project" \
+            --filter 'label=com.docker.compose.service=db' --format '{{.ID}}')
+          [[ $(printf '%s\n' "$ids" | sed '/^$/d' | wc -l | tr -d ' ') == 1 ]] || {
+            echo 'Expected exactly one running Compose database for MCP_PRODUCTION_COMPOSE_PROJECT.' >&2
+            exit 1
+          }
+          printf '%s\n' "$ids" > "$RUNNER_TEMP/mcp-production-db-container"
+
+      - name: Record provisioning start time
+        id: provision-start
+        shell: bash
+        run: echo "started_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
+      - name: Provision roles and run fail-closed catalog verification
+        id: provision-roles
+        shell: bash
+        env:
+          DATABASE_ADMIN_URL: ${{ secrets.MCP_PRODUCTION_DATABASE_ADMIN_URL }}
+          MIGRATOR_PASSWORD: ${{ secrets.MCP_PRODUCTION_MIGRATOR_PASSWORD }}
+          APP_DATABASE_PASSWORD: ${{ secrets.MCP_PRODUCTION_APP_DATABASE_PASSWORD }}
+          REPORTING_DATABASE_PASSWORD: ${{ secrets.MCP_PRODUCTION_REPORTING_DATABASE_PASSWORD }}
+          BREAKGLASS_DATABASE_PASSWORD: ${{ secrets.MCP_PRODUCTION_BREAKGLASS_DATABASE_PASSWORD }}
+          REQUIRE_DATABASE_SSL: 'true'
+        run: |
+          set -Eeuo pipefail
+          chmod 700 docker/provision-db-roles.sh
+          docker/provision-db-roles.sh
+
+      - name: Collect pgAudit ROLE evidence from the Compose database log
+        id: collect-audit
+        if: always()
+        shell: bash
+        env:
+          AUDIT_SINCE: ${{ steps.provision-start.outputs.started_at }}
+          PROVISION_OUTCOME: ${{ steps.provision-roles.outcome }}
+          CHANGE_REFERENCE: ${{ inputs.change_reference }}
+        run: |
+          set -Eeuo pipefail
+          output="$RUNNER_TEMP/mcp-production-role-audit.log"
+          events="$RUNNER_TEMP/mcp-production-role-audit-events.tmp"
+          container_file="$RUNNER_TEMP/mcp-production-db-container"
+          if [[ ! -s "$container_file" || -z "$AUDIT_SINCE" ]]; then
+            echo 'has_events=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          container=$(cat "$container_file")
+          docker logs --since "$AUDIT_SINCE" "$container" 2>&1 \
+            | grep -E 'AUDIT: SESSION,[^,]*,[^,]*,ROLE,' \
+            | sed -E 's/(AUDIT: SESSION,[^,]*,[^,]*,ROLE,[^,]*).*/\1,statement=<redacted>/' > "$events" || true
+          count=$(wc -l < "$events" | tr -d ' ')
+          if [[ "$count" -gt 0 ]]; then
+            {
+              printf 'change_reference=%s\n' "$CHANGE_REFERENCE"
+              printf 'captured_at=%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              cat "$events"
+            } > "$output"
+            rm -f "$events"
+            chmod 600 "$output"
+            echo "has_events=true" >> "$GITHUB_OUTPUT"
+            echo "Captured $count pgAudit ROLE records; SQL text was not written to workflow output."
+          else
+            rm -f "$events"
+            rm -f "$output"
+            echo 'has_events=false' >> "$GITHUB_OUTPUT"
+            if [[ "$PROVISION_OUTCOME" == success ]]; then
+              echo 'No pgAudit ROLE evidence was found in the configured Compose database log.' >&2
+              exit 1
+            fi
+          fi
+
+      - name: Retain pgAudit evidence artifact
+        if: always() && steps.collect-audit.outputs.has_events == 'true'
+        uses: actions/upload-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.6.2
+        with:
+          name: production-db-role-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mcp-production-role-audit.log
+          if-no-files-found: error
+          retention-days: 90

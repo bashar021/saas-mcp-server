@@ -1,5 +1,8 @@
 node_modules/
 dist/
 .env
+docker/staging.env
+docker/staging.runtime.env
+docker/staging.migrator.env
 coverage/
 

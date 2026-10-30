@@ -1,0 +1,97 @@
+# Isolated Docker Compose staging target. Configure secrets in ignored env
+# files; use docker/deploy-backend.sh to deploy an image by immutable digest.
+services:
+  db:
+    image: mcp-postgres:17-pgaudit
+    build:
+      context: .
+      dockerfile: docker/staging-postgres.Dockerfile
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in docker/staging.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in docker/staging.env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in docker/staging.env}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD in docker/staging.env}
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in docker/staging.env}
+      REPORTING_DATABASE_PASSWORD: ${REPORTING_DATABASE_PASSWORD:?Set REPORTING_DATABASE_PASSWORD in docker/staging.env}
+      BREAKGLASS_DATABASE_PASSWORD: ${BREAKGLASS_DATABASE_PASSWORD:?Set BREAKGLASS_DATABASE_PASSWORD in docker/staging.env}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements,pgaudit
+      - -c
+      - pgaudit.log=ddl,role
+      - -c
+      - log_statement=ddl
+    volumes:
+      - mcp_staging_data:/var/lib/postgresql/data
+      - ./docker/staging-postgres-init.sh:/docker-entrypoint-initdb.d/10-staging-roles.sh:ro
+      - ./docker/staging-role-passwords.sql:/docker-entrypoint-initdb.d/20-staging-role-passwords.sql:ro
+      - ./docker/staging-role-reconcile.sql:/docker-entrypoint-initdb.d/21-staging-role-reconcile.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  backend:
+    image: ${MCP_BACKEND_IMAGE:?Deploy by setting an immutable image digest}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ${BACKEND_RUNTIME_ENV_FILE:?Set BACKEND_RUNTIME_ENV_FILE}
+    ports:
+      - "${STAGING_BIND_ADDRESS:-127.0.0.1}:${STAGING_PORT:-4910}:4100"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  backend-migrate:
+    image: ${MCP_BACKEND_IMAGE:?Deploy by setting an immutable image digest}
+    profiles: [migrate]
+    restart: "no"
+    env_file:
+      - ${BACKEND_MIGRATION_ENV_FILE:?Set BACKEND_MIGRATION_ENV_FILE}
+    command: [migrate]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  db-role-reconcile:
+    image: mcp-postgres:17-pgaudit
+    profiles: [admin]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in docker/staging.env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in docker/staging.env}
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in docker/staging.env}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD in docker/staging.env}
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in docker/staging.env}
+      REPORTING_DATABASE_PASSWORD: ${REPORTING_DATABASE_PASSWORD:?Set REPORTING_DATABASE_PASSWORD in docker/staging.env}
+      BREAKGLASS_DATABASE_PASSWORD: ${BREAKGLASS_DATABASE_PASSWORD:?Set BREAKGLASS_DATABASE_PASSWORD in docker/staging.env}
+    volumes:
+      - ./docker/staging-role-reconcile.sql:/run/staging-role-reconcile.sql:ro
+      - ./docker/staging-role-passwords.sql:/run/staging-role-passwords.sql:ro
+      - ./docker/verify-staging-roles.sql:/run/verify-staging-roles.sql:ro
+      - ./docker/provision-db-roles.sh:/run/provision-db-roles.sh:ro
+      - ./docker/staging-provision-roles.sh:/run/staging-provision-roles.sh:ro
+    entrypoint: [bash, /run/staging-provision-roles.sh]
+
+volumes:
+  mcp_staging_data:

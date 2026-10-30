@@ -125,6 +125,9 @@ jobs:
     needs: backend
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -143,6 +146,31 @@ jobs:
           sha256sum backend-image.tar > backend-image.tar.sha256
           sha256sum --check backend-image.tar.sha256
 
+      - name: Publish commit-pinned image to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_IMAGE: ghcr.io/${{ github.repository }}/backend
+          IMAGE_TAG: mcp-backend:${{ github.sha }}
+        run: |
+          registry_image=$(printf '%s' "$REGISTRY_IMAGE" | tr '[:upper:]' '[:lower:]')
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker tag "$IMAGE_TAG" "$registry_image:$GITHUB_SHA"
+          push_log=$(docker push "$registry_image:$GITHUB_SHA" 2>&1)
+          printf '%s\n' "$push_log"
+          digest=$(printf '%s\n' "$push_log" | awk '{ for (i = 1; i <= NF; i++) if ($i == "digest:") { print $(i + 1); exit } }')
+          case "$digest" in
+            sha256:????????????????????????????????????????????????????????????????) ;;
+            *) echo 'Registry did not return a valid immutable image digest.' >&2; exit 1 ;;
+          esac
+          printf '%s@%s\n' "$registry_image" "$digest" > backend-image.ref
+
+      - name: Record image reference for this build
+        run: |
+          if [ ! -s backend-image.ref ]; then
+            printf 'mcp-backend:%s\n' "$GITHUB_SHA" > backend-image.ref
+          fi
+
       - name: Upload immutable image artifact
         uses: actions/upload-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.6.2
         with:
@@ -150,5 +178,6 @@ jobs:
           path: |
             backend-image.tar
             backend-image.tar.sha256
+            backend-image.ref
           if-no-files-found: error
           retention-days: 90

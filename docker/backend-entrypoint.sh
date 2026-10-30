@@ -8,7 +8,8 @@ case "${1:-serve}" in
       exit 64
     fi
     export DATABASE_URL="$DATABASE_MIGRATION_URL"
-    exec ./node_modules/.bin/prisma migrate deploy
+    ./node_modules/.bin/prisma migrate deploy
+    ./node_modules/.bin/prisma db execute --schema prisma/schema.prisma --file prisma/post-migrate-grants.sql
     ;;
   serve)
     exec node dist/main.js

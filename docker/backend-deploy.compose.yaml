@@ -1,0 +1,28 @@
+services:
+  backend:
+    image: ${MCP_BACKEND_IMAGE:?Set MCP_BACKEND_IMAGE to an image digest reference}
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ${BACKEND_RUNTIME_ENV_FILE:?Set BACKEND_RUNTIME_ENV_FILE}
+    ports:
+      - "${BACKEND_BIND_ADDRESS:-127.0.0.1}:${BACKEND_BIND_PORT:-4100}:4100"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  backend-migrate:
+    image: ${MCP_BACKEND_IMAGE:?Set MCP_BACKEND_IMAGE to an image digest reference}
+    profiles: [migrate]
+    restart: "no"
+    env_file:
+      - ${BACKEND_MIGRATION_ENV_FILE:?Set BACKEND_MIGRATION_ENV_FILE}
+    command: [migrate]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
