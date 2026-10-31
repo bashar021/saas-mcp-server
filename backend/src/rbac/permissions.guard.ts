@@ -3,12 +3,14 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Optional,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { isApiKeySessionId } from "../auth/api-key/api-key.service";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
 import { REQUIRED_PERMISSIONS } from "./require-permissions.decorator";
+import { AuditService } from "../audit/audit.service";
 import {
   hasRolePermission,
   isPermission,
@@ -17,9 +19,12 @@ import {
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    @Optional() private readonly audit?: AuditService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const required = this.reflector.getAllAndOverride<Permission[]>(
       REQUIRED_PERMISSIONS,
       [context.getHandler(), context.getClass()],
@@ -39,7 +44,30 @@ export class PermissionsGuard implements CanActivate {
         hasRolePermission(principal.role, permission) &&
         (!keyPermissions || keyPermissions.has(permission)),
     );
-    if (!allowed) throw new ForbiddenException("Insufficient permission");
+    if (!allowed) {
+      const deniedPermission = required.find(
+        (permission) =>
+          !hasRolePermission(principal.role, permission) ||
+          (keyPermissions !== undefined && !keyPermissions.has(permission)),
+      );
+      await this.audit?.recordForOrganization(principal.organizationId, {
+        actorId: principal.userId,
+        actorType: keyPermissions === undefined ? "user" : "api_key",
+        eventType: "authorization.denied",
+        category: "AUTHORIZATION",
+        severity: "MEDIUM",
+        outcome: "DENIED",
+        resourceType: "route",
+        resourceId: String(request.route?.path ?? request.path).slice(0, 128),
+        requestId:
+          typeof request.id === "string" ? request.id.slice(0, 128) : undefined,
+        metadata: {
+          permission: deniedPermission ?? required[0],
+          decision: "deny",
+        },
+      });
+      throw new ForbiddenException("Insufficient permission");
+    }
     return true;
   }
 }

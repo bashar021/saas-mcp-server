@@ -12,29 +12,29 @@ function executionContext(user?: Record<string, unknown>) {
 }
 
 describe("PermissionsGuard", () => {
-  it("denies a viewer a management permission", () => {
+  it("denies a viewer a management permission", async () => {
     const reflector = {
       getAllAndOverride: () => ["tool:publish"] as Permission[],
     } as unknown as Reflector;
-    const guard = new PermissionsGuard(reflector);
-    expect(() =>
-      guard.canActivate(
-        executionContext({
+    const audit = { recordForOrganization: jest.fn().mockResolvedValue({}) };
+    const guard = new PermissionsGuard(reflector, audit as never);
+    await expect(
+      guard.canActivate(executionContext({
           userId: "user",
           organizationId: "org",
           role: "VIEWER",
           sessionId: "session",
           email: "viewer@example.invalid",
-        }),
-      ),
-    ).toThrow(ForbiddenException);
+        })),
+    ).rejects.toThrow(ForbiddenException);
   });
 
-  it("requires an API key's explicit scope in addition to the owner's role", () => {
+  it("requires an API key's explicit scope in addition to the owner's role", async () => {
     const reflector = {
       getAllAndOverride: () => ["tool:publish"] as Permission[],
     } as unknown as Reflector;
-    const guard = new PermissionsGuard(reflector);
+    const audit = { recordForOrganization: jest.fn().mockResolvedValue({}) };
+    const guard = new PermissionsGuard(reflector, audit as never);
     const principal = {
       userId: "user",
       organizationId: "org",
@@ -42,22 +42,22 @@ describe("PermissionsGuard", () => {
       sessionId: "api-key:key-id",
       email: "admin@example.invalid",
     };
-    expect(() => guard.canActivate(executionContext(principal))).toThrow(
+    await expect(guard.canActivate(executionContext(principal))).rejects.toThrow(
       ForbiddenException,
     );
-    expect(
+    await expect(
       guard.canActivate(
         executionContext({ ...principal, permissions: ["tool:publish"] }),
       ),
-    ).toBe(true);
+    ).resolves.toBe(true);
   });
 
-  it("allows routes without permission metadata", () => {
+  it("allows routes without permission metadata", async () => {
     const reflector = {
       getAllAndOverride: () => undefined,
     } as unknown as Reflector;
     expect(
-      new PermissionsGuard(reflector).canActivate(executionContext()),
-    ).toBe(true);
+      new PermissionsGuard(reflector, undefined).canActivate(executionContext()),
+    ).resolves.toBe(true);
   });
 });

@@ -18,6 +18,7 @@ import { PasswordService } from "./password.service";
 import { TokenService, type AccessTokenPayload } from "./token.service";
 import { generateOrgSlug } from "./org-slug.util";
 import { IpSecurityService } from "../ip-security/ip-security.service";
+import { AuditService } from "../audit/audit.service";
 
 const LOGIN_LOCKOUT_THRESHOLD = 5;
 const LOGIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000;
@@ -89,6 +90,7 @@ export class AuthService {
     @Optional() private readonly ipSecurity?: IpSecurityService,
     @Optional() private readonly email?: EmailDeliveryService,
     @Optional() private readonly outbox?: OutboxService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async login(
@@ -473,6 +475,17 @@ export class AuthService {
         },
       });
 
+      await this.audit?.recordForOrganizationInTransaction(tx, org.id, {
+        actorId: newUser.id,
+        actorType: "user",
+        eventType: "identity.registered",
+        category: "AUTH",
+        severity: "MEDIUM",
+        resourceType: "organization",
+        resourceId: org.id,
+        metadata: { authMethod: "password" },
+      });
+
       await this.outbox?.recordInTransaction(tx, {
         eventType: "tenant.provision",
         schemaVersion: 1,
@@ -607,6 +620,10 @@ export class AuthService {
           orderBy: { createdAt: "desc" },
           take: PASSWORD_HISTORY_LIMIT,
         },
+        memberships: {
+          where: { status: "ACTIVE" },
+          select: { organizationId: true },
+        },
       },
     });
 
@@ -656,6 +673,21 @@ export class AuthService {
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: new Date(), revokedReason: "password_reset" },
       });
+      for (const membership of user.memberships) {
+        await this.audit?.recordForOrganizationInTransaction(
+          tx,
+          membership.organizationId,
+          {
+            actorId: user.id,
+            actorType: "user",
+            eventType: "identity.password.reset",
+            category: "AUTH",
+            severity: "HIGH",
+            resourceType: "user",
+            resourceId: user.id,
+          },
+        );
+      }
     });
   }
 
@@ -673,26 +705,40 @@ export class AuthService {
       throw new UnauthorizedException("Invalid or expired verification token");
     }
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        status: "ACTIVE",
-        emailVerified: true,
-        emailVerifiedAt: new Date(),
-        verificationToken: null,
-        verificationExpiry: null,
-      },
-    });
-
     const membership = await this.prisma.membership.findFirst({
       where: { userId: user.id, role: "OWNER", status: "ACTIVE" },
     });
-    if (membership) {
-      await this.prisma.organization.update({
-        where: { id: membership.organizationId },
-        data: { status: "ACTIVE" },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          status: "ACTIVE",
+          emailVerified: true,
+          emailVerifiedAt: new Date(),
+          verificationToken: null,
+          verificationExpiry: null,
+        },
       });
-    }
+      if (membership) {
+        await tx.organization.update({
+          where: { id: membership.organizationId },
+          data: { status: "ACTIVE" },
+        });
+        await this.audit?.recordForOrganizationInTransaction(
+          tx,
+          membership.organizationId,
+          {
+            actorId: user.id,
+            actorType: "user",
+            eventType: "identity.email.verified",
+            category: "AUTH",
+            severity: "MEDIUM",
+            resourceType: "user",
+            resourceId: user.id,
+          },
+        );
+      }
+    });
   }
 
   /**
@@ -713,6 +759,10 @@ export class AuthService {
         passwordHistory: {
           orderBy: { createdAt: "desc" },
           take: PASSWORD_HISTORY_LIMIT,
+        },
+        memberships: {
+          where: { status: "ACTIVE" },
+          select: { organizationId: true },
         },
       },
     });
@@ -757,6 +807,21 @@ export class AuthService {
         await tx.passwordHistory.deleteMany({
           where: { id: { in: stale.map((h) => h.id) } },
         });
+      }
+      for (const membership of user.memberships) {
+        await this.audit?.recordForOrganizationInTransaction(
+          tx,
+          membership.organizationId,
+          {
+            actorId: userId,
+            actorType: "user",
+            eventType: "identity.password.changed",
+            category: "AUTH",
+            severity: "HIGH",
+            resourceType: "user",
+            resourceId: userId,
+          },
+        );
       }
     });
     this.metrics.securityEventTotal.inc({ event: "password_set_or_changed" });

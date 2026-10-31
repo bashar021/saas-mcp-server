@@ -22,13 +22,13 @@
 <nav class="hero-links" aria-label="Related documents"><a class="link-button" href="implementation-complete.md">✓ Completed chunks</a></nav>
 </header>
 <section class="summary" aria-label="Progress overview">
-<div class="metric"><strong>85</strong><span>Tracked chunks</span></div><div class="metric"><strong>38</strong><span>Complete or decided</span></div><div class="metric"><strong>47</strong><span>Still open</span></div><div class="metric"><strong>45%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45"><i style="width:45%"></i></div></span></div>
+<div class="metric"><strong>87</strong><span>Tracked chunks</span></div><div class="metric"><strong>43</strong><span>Complete or decided</span></div><div class="metric"><strong>44</strong><span>Still open</span></div><div class="metric"><strong>49%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="49"><i style="width:49%"></i></div></span></div>
 </section>
 <details class="stage-note" open>
 <summary>Execution order — removing dependency deadlocks</summary>
 <div>
 <p><strong>Dependency rule:</strong> a prerequisite means the specific contract/interface is ready, not that its entire stage or all future product features are complete. Every new tenant-owned domain chunk includes its own tenant transaction, RBAC, audit, model-policy/RLS and migration acceptance. Do not make a foundation wait on future services that need that foundation.</p>
-<p><strong>Graph review (2026-10-31):</strong> all 85 tracked open/completed chunks have resolvable chunk dependencies and the graph has no cycles. Open work is ordered by contract, model and consumer instead of broad stage completion.</p>
+<p><strong>Graph review (2026-11-01):</strong> all 87 tracked open/completed chunks have resolvable chunk dependencies and the graph has no cycles. Open work is ordered by contract, model and consumer instead of broad stage completion.</p>
 <p><strong>Start and run in parallel:</strong> Completed in the prior pass: B20.8, B21.1, B22.1, B30.1 and B40.1. Completed in this pass: B21.2, B22.2, B30.3, B40.2 and B40.3. These close the applied RLS policy gate, current route authorization, durable worker/outbox, entitlement resolution and atomic quota reservations. B22.2 route guards are complete; B22.3 audit writer proceeds after B22.1. B22.4 closes the existing identity/organization surface; BACK/PII work can proceed alongside it.</p>
 <p><strong>Then:</strong> build BACK transport and PII policy, then TOOL registry/publication, then MCP protocol/dispatch. B20.7 is a late integration of MCP, audit writer and durable worker context; it does not block schema or service development. RLS rehearsal is for the current approved model list and repeats as new models are introduced.</p>
 <p><strong>Separate release lane:</strong> B00.8.1 → B00.9.1 → B00.12.3.1 and B00.15 need hosted/provider access. B12.4 load acceptance and B13.3 email delivery drills also need dedicated targets/credentials. These do not prevent independent backend code from moving forward.</p>
@@ -118,7 +118,7 @@
 </article>
 </section>
 <section class="stage" id="stage-1-identity-authentication-and-organization-backend" data-stage="Stage 1 — Identity, authentication and organization backend">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 1 — Identity, authentication and organization backend</h2></div><span class="stage-count">4 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 1 — Identity, authentication and organization backend</h2></div><span class="stage-count">3 open</span></div>
 <article class="chunk" data-status="In progress" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="chunk-top">
 <span class="chunk-id">B12.3</span>
@@ -149,15 +149,15 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.3</span><span class="chip">B30.5</span><span class="chip">B30.6</span></div></div>
 <details class="evidence"><summary>Evidence and current blocker</summary><div>Auth/invitation token logging and raw invitation response are removed; encrypted transactional outbox dispatch and provider failure surfacing are implemented. Live provider delivery, suppression/bounce handling, and failure/replay drills remain open because no approved SMTP/email provider credentials are configured and Docker API access is denied.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 1 — Identity, authentication and organization backend">
+<article class="chunk" data-status="Complete" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="chunk-top">
 <span class="chunk-id">B13.4</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="multi-tenancy-plan.md">MT — Cross-module authorization and audit integration</a>, <a href="rbac-authorization-plan.md">RBAC — Authorization</a>, <a href="audit-log-activity-trail-plan.md">AUDIT — Audit trail</a></h3>
 <p class="deliverable">Replace duplicated local owner/admin checks where appropriate with shared policy and append-only audit events; cover denial and privilege changes.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B13.1</span><span class="chip">B22.1</span><span class="chip">B22.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Organization manager/owner checks now use shared RBAC permissions. Authorization denials are persisted; invitation create/accept, membership role changes/removals, and API-key create/update/revoke emit transactional audit events. Typecheck/build pass. Cross-module integration and full denied-action coverage remain tied to Stage 3 B22.1/B22.4, which are still in progress.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Organization owner/manager policy uses the shared permission evaluator. PermissionsGuard now records denied role and API-key scope checks through the tenant audit writer; invitation create/accept, membership role changes/removals, API-key create/update/revoke, registration/account bootstrap and session creation are recorded with their state changes. Backend typecheck/build pass.</div></details>
 </article>
 </section>
 <section class="stage" id="stage-2-tenant-context-schema-ownership-and-isolation" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
@@ -257,9 +257,9 @@
 </article>
 </section>
 <section class="stage" id="stage-3-authorization-and-core-backend-product-services" data-stage="Stage 3 — Authorization and core backend product services">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 3 — Authorization and core backend product services</h2></div><span class="stage-count">10 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 3 — Authorization and core backend product services</h2></div><span class="stage-count">8 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage 3 dependency order (parallel lanes):<strong> B22.1 → B22.2 (complete) ∥ B22.3; B22.4 follows B22.2+B22.3 and closes existing identity/organization/auth audit coverage. B22.5 and B22.7 follow B20.4+B22.1+B22.3 and can proceed alongside B22.4; each owns its tenant/RLS/audit integration. B22.6 follows B22.5; B22.9 follows B22.5+B22.1+B22.3; B22.8 follows B22.6+B22.7; B22.10 follows B22.8+B22.9 and writes its publication audit through B22.3; B22.11 follows B22.9+B22.10+B10.2+B22.1; B22.12 follows B22.6+B22.8+B22.10+B22.11. B22.3 is the audit writer contract; future domains do not wait on complete future-domain audit coverage. No future schema gates B20.6 or B22.4. This graph is acyclic. Stage 3 remains </strong>In progress** while scoped work and evidence remain open.</p>
+<p>Stage 3 dependency order (parallel lanes):<strong> B22.1 → B22.2 (complete) ∥ B22.3; B22.4 follows B22.2+B22.3 for current organization/identity event coverage; B22.4A adds MFA and failed-login outcomes after B22.3+B10.2. B22.3R owns policy-approved retention cleanup and does not gate writer/read APIs. B22.5 and B22.7 follow B20.4+B22.1+B22.3 and can proceed alongside B22.4; each owns its tenant/RLS/audit integration. B22.6 follows B22.5; B22.9 follows B22.5+B22.1+B22.3; B22.8 follows B22.6+B22.7; B22.10 follows B22.8+B22.9 and writes its publication audit through B22.3; B22.11 follows B22.9+B22.10+B10.2+B22.1; B22.12 follows B22.6+B22.8+B22.10+B22.11. B22.3 is the audit writer contract; future domains do not wait on complete future-domain audit coverage. No future schema gates B20.6 or B22.4. This graph is acyclic. Stage 3 remains </strong>In progress** while scoped work and evidence remain open.</p>
 </div></details>
 <article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -281,35 +281,49 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.1</span><span class="chip">B20.1</span></div></div>
 <details class="evidence"><summary>Completion evidence</summary><div>Audited 135 HTTP controller handlers: 72 have explicit permission metadata, 44 specialized guards, 11 authenticated self-owned handlers, 7 explicitly public handlers, and the MCP route is covered by global AuthGuard and tool policy. No route is unclassified. PlatformAdminGuard excludes API keys and requires an active platform-admin account plus MFA-verified session. Unknown roles now deny; live organization/platform requests returned 401 without authentication. Existing permissions.guard.spec.ts covers viewer denial and API-key scope intersection.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.3</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="audit-log-activity-trail-plan.md">AUDIT — Durable audit schema and writer</a></h3>
-<p class="deliverable">Tenant-scoped append-only event schema, actor/correlation/target fields, redaction, retention and transactional write contract.</p>
+<p class="deliverable">Tenant-scoped append-only event schema, actor/correlation/target fields, redaction and transactional write contract; retention lifecycle is separately tracked in B22.3R.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div><code>AuditEvent</code> Prisma model, tenant transaction writer, metadata allowlist, RLS/immutability migration and service tests added. Migration is not applied to a database; retention/partition execution and transaction-coupled writes for every mutation remain open.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Audit writer sanitizes metadata, supports transaction-coupled tenant writes and trusted bootstrap organization writes, and couples allowlisted integration events to the same outbox transaction. Append-only trigger and forced tenant RLS are in the migration; all 22 migrations are applied to local PostgreSQL. Automated retention/purge is separated into B22.3R because safe deletion needs an approved policy and a privileged retention-only path.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Pending" data-stage="Stage 3 — Authorization and core backend product services">
+<div class="chunk-top"><span class="chunk-id">B22.3R</span><span class="status pending">Pending</span></div>
+<h3><a href="audit-log-activity-trail-plan.md">AUDIT — Retention and partition lifecycle</a></h3>
+<p class="deliverable">Approve the contractual retention schedule, then implement a least-privilege purge/partition process that preserves append-only behavior for normal application roles and verify its execution evidence.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.3</span><span class="chip">decision: approved audit retention schedule</span></div></div>
+<details class="evidence"><summary>Current blocker</summary><div>The detailed plan contains proposed plan-tier periods, but no approved product/legal retention decision is recorded. The current immutable trigger intentionally rejects DELETE; no privileged retention-only database function/role exists. Do not weaken the append-only guarantee or delete audit history until both the schedule and restricted purge design are approved.</div></details>
+</article>
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.4</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="audit-log-activity-trail-plan.md">AUDIT — Coverage, query API and integrity</a></h3>
-<p class="deliverable">Complete identity/organization/auth audit coverage, immutable writer and authorized paginated audit reads for the existing surface. New domains add their own audit events using B22.3.</p>
+<p class="deliverable">Authorized audit reads and append-only coverage for existing organization/identity lifecycle mutations and permission denials. New auth security outcomes are tracked in B22.4A; new domains use B22.3.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B20.1</span><span class="chip">B20.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>RBAC-protected paginated audit query and append-only DB trigger are implemented. Close audit and denial coverage for existing identity/organization/auth routes; future backend/tool/privacy/lifecycle modules must record their own events through the B22.3 writer. Do not wait for future domain coverage or global RLS adoption. Migration application, retention execution and tenant-scoped audit verification remain open.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Authorized bounded audit pagination is in place. Membership/invitation/API-key changes already write audit records in their mutation transactions; registration, federated account bootstrap, email verification, password reset/change, session create/revoke, and organization membership/invitation/API-key changes use the shared tenant writer in their mutation transaction. PermissionsGuard persists role/API-key denials with permission and route identifiers, without request bodies or secrets. Audit schema/RLS/immutability migration is applied locally; MFA lifecycle and failed-login outcomes are explicitly tracked in B22.4A.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Pending" data-stage="Stage 3 — Authorization and core backend product services">
+<div class="chunk-top"><span class="chunk-id">B22.4A</span><span class="status pending">Pending</span></div>
+<h3><a href="audit-log-activity-trail-plan.md">AUDIT — MFA and authentication outcome events</a></h3>
+<p class="deliverable">Record MFA enrollment/removal/recovery and failed-login/lockout outcomes with tenant-safe attribution, redaction and transaction behavior where an organization is known.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.3</span><span class="chip">B10.2</span></div></div>
+<details class="evidence"><summary>Current scope</summary><div>Not implemented in this pass. B22.4 closes account lifecycle, session lifecycle, organization management and explicit permission-denial events; MFA and failed authentication outcomes need separate treatment because anonymous attempts may not have a safe tenant attribution.</div></details>
+</article>
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.5</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="backend-service-registry-proxy-plan.md">BACK — Backend service registry</a></h3>
 <p class="deliverable">Tenant-owned backend records, URL/SSRF validation, credential reference contract, version/status and owner authorization.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.1</span><span class="chip">B22.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Tenant-scoped registry, composite ownership schema, status lifecycle, RBAC and audit hooks added. Secret references are modeled but there is no secret-manager resolver; migrations are not database-applied.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Tenant-scoped create/list/status APIs, owner authorization, canonical HTTPS DNS-origin validation (port 443 only), URL/SSRF enforcement at execution, reference-only credential configuration (secret:// references; plaintext never accepted or returned), audit writes, composite ownership, and forced tenant RLS are implemented. Migration is applied locally. Credential resolution/execution remains B22.6.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -341,15 +355,15 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.6</span><span class="chip">B22.7</span></div></div>
 <details class="evidence"><summary>Evidence and current blocker</summary><div>Deterministic allowlist projection and block/redact/mask handling are wired into tool inputs/outputs using the published policy version; focused tests pass. This is policy-based filtering, not an automatic PII detector; bypass, malformed-payload integration and redacted metrics/audit evidence remain open.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.9</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="tool-registry-publishing-plan.md">TOOL — Tool registry and versioning</a></h3>
 <p class="deliverable">Tenant-owned tools, immutable versions/schema validation and backend association with tenant-consistent constraints.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.5</span><span class="chip">B22.1</span><span class="chip">B22.3</span><span class="chip">B20.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Tenant-owned registry, composite backend FK, immutable versions, Ajv-based restricted JSON Schema validation, and mappings added. DB migration remains unapplied; the tool slice includes its own tenant transaction/RLS policy and audit integration using the stable B20.1/B20.4/B22.3 contracts. Schema subset limitations are documented in code.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Tenant-owned tool, version, publication and access-policy schema/API are applied locally with composite tenant/backend/version references, forced RLS, immutable version triggers, and a unique active-publication index. Version allocation, publish and disable now serialize on a tenant/tool advisory transaction lock; schema validation is bounded and audit writes share each mutation transaction. No cross-tenant identifier is accepted from the request body.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">

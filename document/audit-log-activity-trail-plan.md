@@ -1,5 +1,13 @@
 # Audit Log & Activity Trail — The Centralized Event Record
 
+## Backend execution update — 2026-10-31
+
+- **B22.3 Complete:** `AuditEvent` is the canonical append-only, tenant-RLS event store. The shared writer sanitizes metadata, writes through the caller transaction, supports trusted tenant bootstrap flows, and writes allowlisted outbox events atomically. The current migration is applied to local PostgreSQL.
+- **B22.4 Complete for existing identity/organization APIs:** authorized bounded audit reads, mutation events, and centralized authorization-denial events are implemented. Future domain events remain the responsibility of their owning chunks.
+- MFA lifecycle and failed-login/lockout outcomes are separated as **B22.4A** because anonymous authentication attempts may not have a verified tenant context; those events need a tenant-safe attribution contract before being stored in the tenant event table.
+- **B22.3R Pending:** retention cleanup and partition lifecycle are not enabled. The plan's tier durations are proposals until product/legal approves them. A restricted purge function/role must preserve immutability for ordinary application access.
+- Frontend dashboard/export work is outside this backend tracker chunk.
+
 ## Execution amendment — 2026-10-26
 
 ### Dependency scope revision — 2026-10-31

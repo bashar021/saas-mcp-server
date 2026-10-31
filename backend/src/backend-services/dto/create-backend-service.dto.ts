@@ -1,4 +1,5 @@
-import { IsString, Length } from "class-validator";
+import { BackendAuthMode } from "@prisma/client";
+import { IsEnum, IsOptional, IsString, Length, Matches } from "class-validator";
 
 export class CreateBackendServiceDto {
   @IsString()
@@ -8,4 +9,14 @@ export class CreateBackendServiceDto {
   @IsString()
   @Length(1, 2048)
   baseUrl!: string;
+
+  @IsOptional()
+  @IsEnum(BackendAuthMode)
+  authMode?: BackendAuthMode;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  @Matches(/^secret:\/\/[A-Za-z0-9._/-]+$/)
+  credentialRef?: string;
 }

@@ -33,6 +33,7 @@ import { SsoController } from "./sso/sso.controller";
 import { SsoService } from "./sso/sso.service";
 import { EmailModule } from "../email/email.module";
 import { IpSecurityModule } from "../ip-security/ip-security.module";
+import { AuditModule } from "../audit/audit.module";
 
 /**
  * AUTH plan section 22. `@Global` so `JwtVerificationService` is injectable
@@ -50,7 +51,7 @@ import { IpSecurityModule } from "../ip-security/ip-security.module";
  */
 @Global()
 @Module({
-  imports: [EmailModule, IpSecurityModule],
+  imports: [EmailModule, IpSecurityModule, AuditModule],
   controllers: [
     AuthController,
     JwksController,

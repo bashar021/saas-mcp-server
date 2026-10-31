@@ -17,6 +17,8 @@
 2. Build tenant-aware features as vertical slices: each feature adds its own tenant schema contract, transaction boundary, permission checks, audit events, RLS decision/policy and migration checks.
 3. B20.5 is only a gate for pre-context authentication tables (refresh-token, API-key and MFA bootstrap reads). B20.6 covers existing authenticated tenant query paths. Neither is a global gate for future domain schemas.
 4. B22.3 is the shared audit writer contract. B22.4 closes audit/query coverage for the existing identity and organization surface. Future domains use B22.3 and add their own audit coverage; they do not wait for all future audit events to exist.
+   - B22.3R is the separate policy-gated retention/partition lifecycle and does not block audit writes or reads.
+   - B22.4A covers MFA and failed-authentication outcomes after B22.3 and AUTH; it is separate because anonymous failures may not have a verified tenant.
 5. B21.1/B21.2/B20.9/B21.3 are applied per approved model set. The SSO policy can be rehearsed now; do not wait for unrelated models. Add and verify a model's policy with that model's owning feature.
 6. Provider credentials, hosted CI, production rotation, 10K load, and production recovery are release-readiness gates. They do not block local implementation unless the code contract itself is missing.
 7. Do not introduce a dependency from a foundation onto a future consumer. If provider and consumer appear to need each other, define their shared contract first and keep each implementation slice independent.
@@ -51,6 +53,7 @@ The core identity, session and organization APIs are closed in the completed reg
 - `B22.1` permission vocabulary/evaluation comes first.
 - `B22.2` route guards and `B22.3` durable audit schema/writer can proceed in parallel after `B22.1` (guards also use the verified tenant contract).
 - `B22.4` follows `B22.2 + B22.3` and closes current identity/organization audit/read coverage. It does not wait for B20.6 or future domain audit events.
+- `B22.3R` follows the writer contract and an approved audit-retention decision; it does not gate `B22.4` or tenant domain development. `B22.4A` follows B22.3 and B10.2 and has no edge back to B22.4.
 - `B22.5` (backend registry) and `B22.7` (PII policy) proceed from `B20.4 + B22.1 + B22.3` and can run alongside B22.4.
 - `B22.6` follows B22.5; `B22.9` (tool registry) follows B22.5/B22.1/B22.3; `B22.8` follows B22.6+B22.7; `B22.10` follows B22.8+B22.9. Each domain adds its own tenant/RLS/audit integration.
 - `B22.11` follows B22.9+B22.10; `B22.12` follows B22.6+B22.8+B22.10+B22.11.

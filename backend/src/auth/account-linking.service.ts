@@ -1,8 +1,9 @@
-import { ForbiddenException, Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable, Optional } from "@nestjs/common";
 import type { MembershipRole, User } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import type { ResolvedMembership } from "./auth.service";
 import { generateOrgSlug } from "./org-slug.util";
+import { AuditService } from "../audit/audit.service";
 
 export interface FindOrCreateResult {
   user: User;
@@ -21,7 +22,10 @@ export interface FindOrCreateResult {
  */
 @Injectable()
 export class AccountLinkingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly audit?: AuditService,
+  ) {}
 
   /**
    * `email` here is ALREADY VERIFIED by the caller's own protocol (the IdP's
@@ -86,6 +90,16 @@ export class AccountLinkingService {
           joinedAt: new Date(),
         },
         include: { organization: { select: { name: true, slug: true } } },
+      });
+      await this.audit?.recordForOrganizationInTransaction(tx, organization.id, {
+        actorId: newUser.id,
+        actorType: "user",
+        eventType: "identity.registered",
+        category: "AUTH",
+        severity: "MEDIUM",
+        resourceType: "organization",
+        resourceId: organization.id,
+        metadata: { authMethod: "federated" },
       });
       return { user: newUser, membership };
     });
