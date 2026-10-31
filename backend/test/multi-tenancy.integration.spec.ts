@@ -13,6 +13,7 @@ import { ApiKeyService } from "../src/auth/api-key/api-key.service";
 import { EmailDeliveryService } from "../src/email/email-delivery.service";
 import { OutboxService } from "../src/jobs/outbox.service";
 import { loadEnvironment } from "../src/config/environment";
+import { runWithTenant } from "../src/database/tenant-context.store";
 
 describe("MT organization memberships and invitations (live database)", () => {
   let prisma: PrismaService;
@@ -74,6 +75,21 @@ describe("MT organization memberships and invitations (live database)", () => {
           : outsiderEmail,
   });
 
+  const inTenant = <T>(user: AuthenticatedUser, work: () => T): T =>
+    runWithTenant(
+      {
+        organizationId: user.organizationId,
+        orgSlug: "integration-test",
+        orgPlan: "FREE",
+        orgStatus: "ACTIVE",
+        userId: user.userId,
+        role: user.role,
+        resolvedVia: "jwt",
+        resolvedAt: Date.now(),
+      },
+      work,
+    );
+
   beforeAll(async () => {
     prisma = new PrismaService();
     await prisma.$connect();
@@ -89,6 +105,7 @@ describe("MT organization memberships and invitations (live database)", () => {
       new ApiKeyService(prisma, authMetrics),
       new EmailDeliveryService(new OutboxService(prisma)),
     );
+
     auth = new AuthService(
       prisma,
       tokens,
@@ -208,12 +225,17 @@ describe("MT organization memberships and invitations (live database)", () => {
       principal(memberId, ownerOrgId, "OWNER"),
       await invitationToken(newOrg.id, ownerId),
     );
-    const memberships = await service.listForUser(memberId);
+    const memberships = await inTenant(
+      principal(memberId, ownerOrgId, "MEMBER"),
+      () => service.listForUser(memberId),
+    );
     expect(memberships.map(({ organization }) => organization.id)).toEqual(
       expect.arrayContaining([ownerOrgId, newOrg.id]),
     );
     await expect(
-      service.getForUser(outsiderId, newOrg.id),
+      inTenant(principal(outsiderId, newOrg.id, "MEMBER"), () =>
+        service.getForUser(outsiderId, newOrg.id),
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
       auth.switchOrganization(outsiderId, newOrg.id, randomUUID(), {
@@ -278,7 +300,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     const owner = principal(ownerId, ownerOrgId, "OWNER");
     const created = await service.createApiKey(owner, ownerOrgId, {
       name: "MT scoped key",
-      permissions: ["tools:read"],
+      permissions: ["tool:execute"],
     });
     const listed = await service.listApiKeys(owner, ownerOrgId);
     expect(listed).toEqual(
@@ -293,7 +315,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     const otherOrgKey = await service.createApiKey(
       principal(ownerId, foreignOrgId, "OWNER"),
       foreignOrgId,
-      { name: "Foreign key", permissions: ["tools:execute"] },
+      { name: "Foreign key", permissions: ["tool:execute"] },
     );
     await expect(
       service.updateApiKey(owner, ownerOrgId, otherOrgKey.id, {
@@ -303,11 +325,11 @@ describe("MT organization memberships and invitations (live database)", () => {
 
     const updated = await service.updateApiKey(owner, ownerOrgId, created.id, {
       name: "Updated scoped key",
-      permissions: ["tools:read", "tools:execute"],
+      permissions: ["tool:execute", "tool:manage"],
     });
     expect(updated).toMatchObject({
       name: "Updated scoped key",
-      permissions: ["tools:read", "tools:execute"],
+      permissions: ["tool:execute", "tool:manage"],
     });
     await service.revokeApiKey(owner, ownerOrgId, created.id);
     expect(

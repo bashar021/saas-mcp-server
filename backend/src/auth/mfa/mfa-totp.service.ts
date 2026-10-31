@@ -5,7 +5,9 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Secret, TOTP } from "otpauth";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
+import { withTenantTransaction } from "../../database/with-tenant-transaction";
 import { EncryptionService } from "./encryption.service";
 import { RecoveryCodesService } from "./recovery-codes.service";
 import { AuditService } from "../../audit/audit.service";
@@ -44,16 +46,27 @@ export class MfaTotpService {
       period: TOTP_PERIOD_SECONDS,
     });
 
-    const device = await this.prisma.mfaDevice.create({
-      data: {
-        userId,
-        type: "TOTP",
-        name: "Authenticator app",
-        verified: false,
-        totpSecretEnc: this.encryption.encrypt(secret.base32),
-      },
+    const device = await withTenantTransaction(this.prisma, async (tx) => {
+      const pendingDevice = await tx.mfaDevice.create({
+        data: {
+          userId,
+          type: "TOTP",
+          name: "Authenticator app",
+          verified: false,
+          totpSecretEnc: this.encryption.encrypt(secret.base32),
+        },
+      });
+      await this.audit?.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: "auth.mfa.totp.setup_started",
+        category: "AUTH",
+        severity: "MEDIUM",
+        resourceType: "MfaDevice",
+        resourceId: pendingDevice.id,
+      });
+      return pendingDevice;
     });
-    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.totp.setup_started", category: "AUTH", severity: "MEDIUM", resourceType: "MfaDevice", resourceId: device.id });
 
     return {
       deviceId: device.id,
@@ -69,43 +82,71 @@ export class MfaTotpService {
     deviceId: string,
     code: string,
   ): Promise<{ recoveryCodes: string[] }> {
-    const device = await this.prisma.mfaDevice.findFirst({
-      where: { id: deviceId, userId, type: "TOTP", verified: false },
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const device = await tx.mfaDevice.findFirst({
+        where: { id: deviceId, userId, type: "TOTP", verified: false },
+      });
+      if (!device) throw new NotFoundException("Pending TOTP setup not found");
+      if (!(await this.verifyAgainstDevice(device, code, tx))) {
+        throw new UnauthorizedException("Invalid verification code");
+      }
+      const changed = await tx.mfaDevice.updateMany({
+        where: { id: deviceId, userId, type: "TOTP", verified: false },
+        data: { verified: true },
+      });
+      if (changed.count !== 1)
+        throw new NotFoundException("Pending TOTP setup not found");
+      const recoveryCodes = await this.recoveryCodes.generateInTransaction(
+        tx,
+        userId,
+      );
+      await this.audit?.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: "auth.mfa.device.enrolled",
+        category: "AUTH",
+        severity: "HIGH",
+        resourceType: "MfaDevice",
+        resourceId: deviceId,
+        metadata: { reasonCode: "totp" },
+      });
+      return { recoveryCodes };
     });
-    if (!device) throw new NotFoundException("Pending TOTP setup not found");
-
-    const verified = await this.verifyAgainstDevice(device, code);
-    if (!verified) {
-      throw new UnauthorizedException("Invalid verification code");
-    }
-
-    await this.prisma.mfaDevice.update({
-      where: { id: deviceId },
-      data: { verified: true },
-    });
-
-    const recoveryCodes = await this.recoveryCodes.generate(userId);
-    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.enrolled", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: deviceId, metadata: { reasonCode: "totp" } });
-    return { recoveryCodes };
   }
 
   async disable(userId: string, deviceId: string): Promise<void> {
-    const device = await this.prisma.mfaDevice.findFirst({
-      where: { id: deviceId, userId, type: "TOTP" },
+    await withTenantTransaction(this.prisma, async (tx) => {
+      const removed = await tx.mfaDevice.deleteMany({
+        where: { id: deviceId, userId, type: "TOTP" },
+      });
+      if (removed.count !== 1)
+        throw new NotFoundException("TOTP device not found");
+      await this.recoveryCodes.deleteAllIfNoOtherMfaDevices(tx, userId);
+      await this.audit?.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: "auth.mfa.device.removed",
+        category: "AUTH",
+        severity: "HIGH",
+        resourceType: "MfaDevice",
+        resourceId: deviceId,
+        metadata: { reasonCode: "totp" },
+      });
     });
-    if (!device) throw new NotFoundException("TOTP device not found");
-    await this.prisma.mfaDevice.delete({ where: { id: deviceId } });
-    await this.recoveryCodes.deleteAllIfNoOtherMfaDevices(userId);
-    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.removed", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: deviceId, metadata: { reasonCode: "totp" } });
   }
 
   /** Used by MfaService at login-completion time. */
-  async verify(userId: string, code: string): Promise<boolean> {
-    const device = await this.prisma.mfaDevice.findFirst({
+  async verify(
+    userId: string,
+    code: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const db = tx ?? this.prisma;
+    const device = await db.mfaDevice.findFirst({
       where: { userId, type: "TOTP", verified: true },
     });
     if (!device) return false;
-    return this.verifyAgainstDevice(device, code);
+    return this.verifyAgainstDevice(device, code, tx);
   }
 
   private async verifyAgainstDevice(
@@ -115,6 +156,7 @@ export class MfaTotpService {
       counter: number | null;
     },
     code: string,
+    tx?: Prisma.TransactionClient,
   ): Promise<boolean> {
     if (!device.totpSecretEnc) return false;
     const secretBase32 = this.encryption.decrypt(device.totpSecretEnc);
@@ -135,10 +177,11 @@ export class MfaTotpService {
       return false;
     }
 
-    await this.prisma.mfaDevice.update({
-      where: { id: device.id },
+    const db = tx ?? this.prisma;
+    const changed = await db.mfaDevice.updateMany({
+      where: { id: device.id, counter: device.counter },
       data: { counter: matchedStep, lastUsedAt: new Date() },
     });
-    return true;
+    return changed.count === 1;
   }
 }

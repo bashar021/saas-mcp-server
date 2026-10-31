@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { Injectable, Optional } from "@nestjs/common";
 import * as argon2 from "argon2";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
+import { withTenantTransaction } from "../../database/with-tenant-transaction";
+import { requireTenantContext } from "../../database/tenant-context.store";
 import { AuditService } from "../../audit/audit.service";
 
 const RECOVERY_CODE_COUNT = 10;
@@ -15,17 +18,34 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
  */
 @Injectable()
 export class RecoveryCodesService {
-  constructor(private readonly prisma: PrismaService, @Optional() private readonly audit?: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly audit?: AuditService,
+  ) {}
 
   /** Regenerating always invalidates all existing codes first (plan's
    * documented "Regeneration" behavior). */
   async generate(userId: string): Promise<string[]> {
-    await this.prisma.recoveryCode.deleteMany({ where: { userId } });
+    if (requireTenantContext().userId !== userId) {
+      throw new Error(
+        "Recovery-code mutation requires the authenticated user context",
+      );
+    }
+    return withTenantTransaction(this.prisma, (tx) =>
+      this.generateInTransaction(tx, userId),
+    );
+  }
+
+  async generateInTransaction(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<string[]> {
+    await tx.recoveryCode.deleteMany({ where: { userId } });
 
     const rawCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () =>
       this.formatCode(this.generateCode()),
     );
-    await this.prisma.recoveryCode.createMany({
+    await tx.recoveryCode.createMany({
       data: await Promise.all(
         rawCodes.map(async (code) => ({
           userId,
@@ -33,33 +53,49 @@ export class RecoveryCodesService {
         })),
       ),
     });
-    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.recovery_codes.regenerated", category: "AUTH", severity: "HIGH", resourceType: "User", resourceId: userId });
+    await this.audit?.recordInTransaction(tx, {
+      actorId: userId,
+      actorType: "user",
+      eventType: "auth.mfa.recovery_codes.regenerated",
+      category: "AUTH",
+      severity: "HIGH",
+      resourceType: "User",
+      resourceId: userId,
+    });
     return rawCodes;
   }
 
-  async verify(userId: string, rawCode: string): Promise<boolean> {
+  async verify(
+    userId: string,
+    rawCode: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const db = tx ?? this.prisma;
     const normalized = rawCode.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-    const candidates = await this.prisma.recoveryCode.findMany({
+    const candidates = await db.recoveryCode.findMany({
       where: { userId, usedAt: null },
     });
     for (const candidate of candidates) {
       if (
         await argon2.verify(candidate.codeHash, normalized).catch(() => false)
       ) {
-        await this.prisma.recoveryCode.update({
-          where: { id: candidate.id },
+        const consumed = await db.recoveryCode.updateMany({
+          where: { id: candidate.id, usedAt: null },
           data: { usedAt: new Date() },
         });
-        return true;
+        if (consumed.count === 1) return true;
       }
     }
     return false;
   }
 
-  async deleteAllIfNoOtherMfaDevices(userId: string): Promise<void> {
-    const remaining = await this.prisma.mfaDevice.count({ where: { userId } });
+  async deleteAllIfNoOtherMfaDevices(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<void> {
+    const remaining = await tx.mfaDevice.count({ where: { userId } });
     if (remaining === 0) {
-      await this.prisma.recoveryCode.deleteMany({ where: { userId } });
+      await tx.recoveryCode.deleteMany({ where: { userId } });
     }
   }
 

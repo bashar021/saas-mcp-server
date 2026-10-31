@@ -116,10 +116,14 @@ export class OnboardingService {
           "Onboarding progress changed; reload and retry",
         );
       const skippedAt = new Date();
-      await tx.onboardingState.update({
-        where: { organizationId },
+      const changed = await tx.onboardingState.updateMany({
+        where: { organizationId, version: expectedVersion },
         data: { skippedAt, version: { increment: 1 } },
       });
+      if (changed.count !== 1)
+        throw new ConflictException(
+          "Onboarding progress changed; reload and retry",
+        );
       await this.audit.recordInTransaction(tx, {
         actorId,
         actorType: "user",
@@ -185,12 +189,17 @@ export class OnboardingService {
         throw new BadRequestException("Organization is not active");
       if (org.plan !== "FREE") {
         const subscription = await tx.subscription.findFirst({
-          where: { organizationId, status: { in: ["TRIALING", "ACTIVE", "PAST_DUE", "PAUSED"] } },
+          where: {
+            organizationId,
+            status: { in: ["TRIALING", "ACTIVE", "PAST_DUE", "PAUSED"] },
+          },
           include: { product: { select: { orgPlan: true } } },
           orderBy: [{ providerEventCreatedAt: "desc" }, { updatedAt: "desc" }],
         });
         if (!subscription || subscription.product.orgPlan !== org.plan) {
-          throw new BadRequestException("A matching active subscription has not been verified yet");
+          throw new BadRequestException(
+            "A matching active subscription has not been verified yet",
+          );
         }
       }
     }

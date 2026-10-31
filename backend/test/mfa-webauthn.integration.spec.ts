@@ -6,6 +6,8 @@ import {
 import * as cbor from "cbor";
 import { PrismaService } from "../src/database/prisma.service";
 import { MfaWebauthnService } from "../src/auth/mfa/mfa-webauthn.service";
+import { runWithTenant } from "../src/database/tenant-context.store";
+import type { TenantContext } from "../src/database/tenant-context.store";
 
 const RP_ID = "localhost";
 const ORIGIN = "http://localhost:4100";
@@ -26,12 +28,22 @@ describe("WebAuthn MFA against a synthetic authenticator", () => {
   let prisma: PrismaService;
   let service: MfaWebauthnService;
   let userId: string;
+  let organizationId: string;
+  let tenantContext: TenantContext;
 
   beforeAll(async () => {
     process.env.JWT_ISSUER = "http://localhost:4100/";
     prisma = new PrismaService();
     service = new MfaWebauthnService(prisma);
 
+    const organization = await prisma.organization.create({
+      data: {
+        name: "WebAuthn Test Org",
+        slug: `webauthn-test-${Date.now()}`,
+        status: "ACTIVE",
+      },
+    });
+    organizationId = organization.id;
     const user = await prisma.user.create({
       data: {
         email: `webauthn-${Date.now()}@example.com`,
@@ -42,12 +54,33 @@ describe("WebAuthn MFA against a synthetic authenticator", () => {
       },
     });
     userId = user.id;
+    await prisma.membership.create({
+      data: {
+        userId,
+        organizationId,
+        role: "OWNER",
+        status: "ACTIVE",
+        joinedAt: new Date(),
+      },
+    });
+    tenantContext = {
+      organizationId,
+      orgSlug: organization.slug,
+      orgPlan: organization.plan,
+      orgStatus: organization.status,
+      userId,
+      role: "OWNER",
+      resolvedVia: "jwt",
+      resolvedAt: Date.now(),
+    };
   });
 
   afterAll(async () => {
     await prisma.mfaDevice.deleteMany({ where: { userId } });
     await prisma.webauthnChallenge.deleteMany({ where: { userId } });
+    await prisma.membership.deleteMany({ where: { organizationId } });
     await prisma.user.delete({ where: { id: userId } });
+    await prisma.organization.delete({ where: { id: organizationId } });
     await prisma.$disconnect();
   });
 
@@ -130,10 +163,8 @@ describe("WebAuthn MFA against a synthetic authenticator", () => {
       ]),
     );
 
-    const { deviceId } = await service.verifyRegistration(
-      userId,
-      "Synthetic Key",
-      {
+    const { deviceId } = await runWithTenant(tenantContext, () =>
+      service.verifyRegistration(userId, "Synthetic Key", {
         id: credentialId.toString("base64url"),
         rawId: credentialId.toString("base64url"),
         type: "public-key",
@@ -143,7 +174,7 @@ describe("WebAuthn MFA against a synthetic authenticator", () => {
           attestationObject: attestationObject.toString("base64url"),
           transports: ["usb"],
         },
-      } as never,
+      } as never),
     );
     expect(deviceId).toEqual(expect.any(String));
 
@@ -222,17 +253,19 @@ describe("WebAuthn MFA against a synthetic authenticator", () => {
         ["authData", regAuthData],
       ]),
     );
-    await service.verifyRegistration(userId, "Tamper Test Key", {
-      id: credentialId.toString("base64url"),
-      rawId: credentialId.toString("base64url"),
-      type: "public-key",
-      clientExtensionResults: {},
-      response: {
-        clientDataJSON: regClientData.toString("base64url"),
-        attestationObject: attestationObject.toString("base64url"),
-        transports: ["usb"],
-      },
-    } as never);
+    await runWithTenant(tenantContext, () =>
+      service.verifyRegistration(userId, "Tamper Test Key", {
+        id: credentialId.toString("base64url"),
+        rawId: credentialId.toString("base64url"),
+        type: "public-key",
+        clientExtensionResults: {},
+        response: {
+          clientDataJSON: regClientData.toString("base64url"),
+          attestationObject: attestationObject.toString("base64url"),
+          transports: ["usb"],
+        },
+      } as never),
+    );
 
     const authOptions = await service.generateAuthenticationOptions(userId);
     const authClientData = clientDataJSON(

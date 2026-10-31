@@ -6,6 +6,8 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
+import type { MfaChallenge } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 import { AuthMetricsService } from "../auth-metrics.service";
 import { AuthService, type SuccessLoginOutcome } from "../auth.service";
@@ -15,6 +17,16 @@ import { RecoveryCodesService } from "./recovery-codes.service";
 import { AuditService } from "../../audit/audit.service";
 
 export type MfaMethod = "totp" | "webauthn" | "recovery";
+
+type ChallengeTransactionResult =
+  | { status: "invalid"; challenge: MfaChallenge | null }
+  | { status: "failed" | "verified"; challenge: MfaChallenge };
+
+class MfaChallengeConsumeRace extends Error {
+  constructor(readonly challenge: MfaChallenge) {
+    super("MFA challenge was consumed concurrently");
+  }
+}
 
 /**
  * AM plan section 9 "MFA During Login": completes the MfaChallenge
@@ -77,77 +89,122 @@ export class MfaService {
     meta: { ipAddress: string; userAgent: string },
   ): Promise<SuccessLoginOutcome> {
     const tokenHash = createHash("sha256").update(mfaToken).digest("hex");
-    const challenge = await this.prisma.mfaChallenge.findUnique({
-      where: { tokenHash },
-    });
-    if (
-      !challenge ||
-      challenge.consumedAt ||
-      challenge.expiresAt < new Date()
-    ) {
+    let result: ChallengeTransactionResult;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const challenge = await tx.mfaChallenge.findUnique({
+          where: { tokenHash },
+        });
+        if (
+          !challenge ||
+          challenge.consumedAt ||
+          challenge.expiresAt < new Date()
+        ) {
+          return { status: "invalid" as const, challenge };
+        }
+
+        let verified = false;
+        if (method === "totp" && payload.code) {
+          verified = await this.totpService.verify(
+            challenge.userId,
+            payload.code,
+            tx,
+          );
+        } else if (method === "recovery" && payload.code) {
+          verified = await this.recoveryCodesService.verify(
+            challenge.userId,
+            payload.code,
+            tx,
+          );
+        } else if (method === "webauthn" && payload.assertionResponse) {
+          verified = await this.webauthnService.verifyAuthentication(
+            challenge.userId,
+            payload.assertionResponse,
+            tx,
+          );
+        }
+
+        if (!verified) {
+          if (challenge.organizationId && this.audit) {
+            await this.audit.recordForOrganizationInTransaction(
+              tx,
+              challenge.organizationId,
+              {
+                actorId: challenge.userId,
+                actorType: "user",
+                eventType: "auth.mfa.failed",
+                category: "AUTH",
+                severity: "HIGH",
+                outcome: "FAILURE",
+                resourceType: "user",
+                resourceId: challenge.userId,
+                metadata: { reasonCode: "verification_failed" },
+              },
+            );
+          }
+          return { status: "failed" as const, challenge };
+        }
+
+        const consumed = await tx.mfaChallenge.updateMany({
+          where: {
+            id: challenge.id,
+            consumedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          data: { consumedAt: new Date() },
+        });
+        if (consumed.count !== 1) {
+          throw new MfaChallengeConsumeRace(challenge);
+        }
+        if (challenge.organizationId && this.audit) {
+          await this.audit.recordForOrganizationInTransaction(
+            tx,
+            challenge.organizationId,
+            {
+              actorId: challenge.userId,
+              actorType: "user",
+              eventType: "auth.mfa.succeeded",
+              category: "AUTH",
+              severity: "INFO",
+              outcome: "SUCCESS",
+              resourceType: "user",
+              resourceId: challenge.userId,
+              metadata: { reasonCode: method },
+            },
+          );
+        }
+        return { status: "verified" as const, challenge };
+      });
+    } catch (error) {
+      if (!(error instanceof MfaChallengeConsumeRace)) throw error;
+      result = { status: "invalid", challenge: error.challenge };
+    }
+
+    if (result.status === "invalid") {
       this.metrics.mfaVerificationTotal.inc({
         method,
         status: "challenge_invalid",
       });
-      if (challenge?.organizationId) {
-        await this.recordMfaOutcome(challenge.organizationId, challenge.userId, "auth.mfa.failed", "challenge_invalid", "FAILURE");
+      if (result.challenge?.organizationId) {
+        await this.recordMfaOutcome(
+          result.challenge.organizationId,
+          result.challenge.userId,
+          "auth.mfa.failed",
+          "challenge_invalid",
+          "FAILURE",
+        );
       }
       throw new UnauthorizedException("Invalid or expired MFA challenge");
     }
-
-    let verified = false;
-    if (method === "totp" && payload.code) {
-      verified = await this.totpService.verify(challenge.userId, payload.code);
-    } else if (method === "recovery" && payload.code) {
-      verified = await this.recoveryCodesService.verify(
-        challenge.userId,
-        payload.code,
-      );
-      if (verified) {
-        this.metrics.mfaVerificationTotal.inc({
-          method: "recovery",
-          status: "recovery_code_used",
-        });
-      }
-    } else if (method === "webauthn" && payload.assertionResponse) {
-      verified = await this.webauthnService.verifyAuthentication(
-        challenge.userId,
-        payload.assertionResponse,
-      );
-    }
-
-    if (!verified) {
+    if (result.status === "failed") {
       this.metrics.mfaVerificationTotal.inc({ method, status: "failed" });
-      if (challenge.organizationId) await this.recordMfaOutcome(challenge.organizationId, challenge.userId, "auth.mfa.failed", "verification_failed", "FAILURE");
       throw new UnauthorizedException("MFA verification failed");
     }
-
-    if (challenge.organizationId && this.audit) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.mfaChallenge.update({
-          where: { id: challenge.id },
-          data: { consumedAt: new Date() },
-        });
-        await this.audit!.recordForOrganizationInTransaction(
-          tx,
-          challenge.organizationId!,
-          {
-            actorId: challenge.userId,
-            actorType: "user",
-            eventType: "auth.mfa.succeeded",
-            category: "AUTH",
-            severity: "INFO",
-            outcome: "SUCCESS",
-            resourceType: "user",
-            resourceId: challenge.userId,
-            metadata: { reasonCode: method },
-          },
-        );
-      });
-    } else {
-      await this.prisma.mfaChallenge.update({
-        where: { id: challenge.id },
-        data: { consumedAt: new Date() },
+    const challenge = result.challenge;
+    if (method === "recovery") {
+      this.metrics.mfaVerificationTotal.inc({
+        method: "recovery",
+        status: "recovery_code_used",
       });
     }
     this.metrics.mfaVerificationTotal.inc({ method, status: "success" });

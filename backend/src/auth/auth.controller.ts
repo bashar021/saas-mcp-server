@@ -15,6 +15,7 @@ import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { loadEnvironment } from "../config/environment";
 import { PrismaService } from "../database/prisma.service";
+import { withTenantTransaction } from "../database/with-tenant-transaction";
 import { AuthService } from "./auth.service";
 import { AuthRateLimitGuard } from "./auth-rate-limit.guard";
 import { CurrentUser } from "./decorators/current-user.decorator";
@@ -278,41 +279,43 @@ export class AuthController {
     // isApiKeySessionId's doc comment for why this check is required, not
     // optional: found live, this crashed with an "Error creating UUID"
     // Prisma error before the guard was added).
-    const sessionLookup = isApiKeySessionId(user.sessionId)
-      ? Promise.resolve(null)
-      : this.prisma.session.findUnique({ where: { id: user.sessionId } });
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const sessionLookup = isApiKeySessionId(user.sessionId)
+        ? Promise.resolve(null)
+        : tx.session.findUnique({ where: { id: user.sessionId } });
 
-    const [record, membership, activeSession] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: user.userId } }),
-      this.prisma.membership.findUnique({
-        where: {
-          userId_organizationId: {
-            userId: user.userId,
-            organizationId: user.organizationId,
+      const [record, membership, activeSession] = await Promise.all([
+        tx.user.findUnique({ where: { id: user.userId } }),
+        tx.membership.findUnique({
+          where: {
+            userId_organizationId: {
+              userId: user.userId,
+              organizationId: user.organizationId,
+            },
           },
-        },
-        include: { organization: true },
-      }),
-      sessionLookup,
-    ]);
+          include: { organization: true },
+        }),
+        sessionLookup,
+      ]);
 
-    return {
-      user: { id: user.userId, name: record?.name ?? "", email: user.email },
-      organization: membership
-        ? {
-            id: membership.organizationId,
-            name: membership.organization.name,
-            role: membership.role,
-          }
-        : undefined,
-      session: activeSession
-        ? {
-            id: activeSession.id,
-            createdAt: activeSession.createdAt,
-            ipAddress: activeSession.ipAddress,
-            userAgent: activeSession.userAgent,
-          }
-        : undefined,
-    };
+      return {
+        user: { id: user.userId, name: record?.name ?? "", email: user.email },
+        organization: membership
+          ? {
+              id: membership.organizationId,
+              name: membership.organization.name,
+              role: membership.role,
+            }
+          : undefined,
+        session: activeSession
+          ? {
+              id: activeSession.id,
+              createdAt: activeSession.createdAt,
+              ipAddress: activeSession.ipAddress,
+              userAgent: activeSession.userAgent,
+            }
+          : undefined,
+      };
+    });
   }
 }
