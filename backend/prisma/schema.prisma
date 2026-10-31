@@ -329,7 +329,7 @@ model ProductEntitlement {
   product        BillingProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@unique([productId, entitlementType, entitlementKey, version])
-  @@index([productId, entitlementType, entitlementKey, effectiveFrom])
+  @@index([productId, entitlementType, entitlementKey, effectiveFrom], map: "product_entitlements_effective_idx")
   @@map("product_entitlements")
 }
 

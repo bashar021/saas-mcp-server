@@ -14,7 +14,9 @@ services:
         max-size: "10m"
         max-file: "5"
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
+      # This Compose file is the local developer stack. Swagger is enabled in
+      # development; production deploys use docker/backend-deploy.compose.yaml.
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 4100
       LOG_LEVEL: ${LOG_LEVEL:-info}
       POSTGRES_USER: ${POSTGRES_USER:?Copy backend/.env.example to backend/.env first}
@@ -112,6 +114,21 @@ services:
       DATA_SOURCE_URI: mcp:5432/${POSTGRES_DB:-mcp_saas}?sslmode=disable
       DATA_SOURCE_USER: ${POSTGRES_EXPORTER_USER:-mcp_exporter}
       DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?Set a local PostgreSQL exporter password in backend/.env}
+    depends_on:
+      mcp:
+        condition: service_healthy
+
+  # Local database browser. It uses the restricted runtime database identity
+  # and is bound to loopback; do not publish this service in a production stack.
+  prisma-studio:
+    image: mcp-mcp
+    restart: unless-stopped
+    entrypoint: ["./node_modules/.bin/prisma"]
+    command: ["studio", "--schema", "prisma/schema.prisma", "--hostname", "0.0.0.0", "--port", "5555", "--browser", "none"]
+    environment:
+      DATABASE_URL: postgresql://${APP_DATABASE_USER}:${APP_DATABASE_PASSWORD}@mcp:5432/${POSTGRES_DB}?schema=public
+    ports:
+      - "127.0.0.1:${PRISMA_STUDIO_PORT:-5555}:5555"
     depends_on:
       mcp:
         condition: service_healthy

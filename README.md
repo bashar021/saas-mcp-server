@@ -6,27 +6,60 @@ This repository is being rebuilt from the module plans. No previous MCP, databas
 
 Requirements for container use: Docker Engine and Docker Compose. For running the API directly, Node.js 22 or later and npm are required.
 
-The single project container runs PostgreSQL 17 and the NestJS API. The API listens on `127.0.0.1:4100`; PostgreSQL is exposed only on `127.0.0.1:4008`. `GET /health/live` checks the API process and `GET /health/ready` checks both the API and database. Responses include baseline security headers plus matching `x-request-id` and `x-correlation-id` headers. Non-health REST controllers use the `/api/v1` prefix. In non-production environments, Swagger is available at `http://localhost:4100/docs`.
+The local Compose stack runs PostgreSQL 17, the NestJS API, Prisma Studio, and the observability services. The API listens on `127.0.0.1:4100`; PostgreSQL is exposed only on `127.0.0.1:4008`. `GET /health/live` checks the API process and `GET /health/ready` checks both the API and database. Responses include baseline security headers plus matching `x-request-id` and `x-correlation-id` headers. Non-health REST controllers use the `/api/v1` prefix. Swagger UI is available at [http://localhost:4100/docs](http://localhost:4100/docs) and its OpenAPI JSON at [http://localhost:4100/docs-json](http://localhost:4100/docs-json). Prisma Studio is available at [http://localhost:5555](http://localhost:5555).
 
 ## Local PostgreSQL
 
-Create the local environment file and set a private password, then build and start the one container:
+Create the local environment file, replace the placeholder passwords with unique values, then build and start the full local stack:
 
 ```sh
 cp backend/.env.example backend/.env
 docker compose --env-file backend/.env up --build -d
 ```
 
+This main command builds the backend image, starts the API with Swagger enabled (`NODE_ENV=development` by default), waits for database readiness, and starts Prisma Studio. The Swagger compiler plugin includes DTO validation metadata and comments in the generated API document. Metrics and JWKS endpoints are intentionally excluded; the MCP protocol endpoint uses its MCP transport rather than REST documentation.
+
+| Local tool | Address |
+|---|---|
+| API | [http://localhost:4100](http://localhost:4100) |
+| Swagger UI | [http://localhost:4100/docs](http://localhost:4100/docs) |
+| OpenAPI JSON | [http://localhost:4100/docs-json](http://localhost:4100/docs-json) |
+| Prisma Studio | [http://localhost:5555](http://localhost:5555) |
+| Grafana | [http://localhost:3002](http://localhost:3002) |
+| Prometheus | [http://localhost:9091](http://localhost:9091) |
+| PostgreSQL | `localhost:4008` |
+| Loki | `localhost:3100` |
+| Tempo (OTLP HTTP ingest) | `localhost:3200` (`localhost:4318`) |
+
+Prisma Studio uses the restricted `mcp_app` runtime identity and is bound to loopback. The PostgreSQL exporter is internal to Compose on port `9187`; it has no host port. Swagger and Prisma Studio are local development tools; do not publish them from production deployments.
+
 View logs and stop the container:
 
 ```sh
-docker compose logs -f mcp
+docker compose --env-file backend/.env logs -f mcp
+docker compose --env-file backend/.env logs -f prisma-studio
 docker compose --env-file backend/.env down
 ```
 
 PostgreSQL data persists in the named `mcp_postgres_data` volume. `down` preserves it; do not use `docker compose down -v` unless you intentionally want to permanently delete local database data. Do not commit `.env` or database volume contents.
 
-The container uses separate database identities: `POSTGRES_USER` owns migrations while the API connects through the restricted `APP_DATABASE_USER`. Keep both passwords private and URL-safe for this local Compose setup.
+### Required local credentials
+
+Set these variables in the ignored `backend/.env` file. The example file contains placeholders, not credentials to reuse:
+
+| Variable | Used by |
+|---|---|
+| `POSTGRES_USER` | Local bootstrap and migration identity (example name: `mcp_user`). |
+| `POSTGRES_PASSWORD` | Password for the bootstrap/migration identity. |
+| `POSTGRES_DB` | Local database name (example: `mcp_saas`). |
+| `APP_DATABASE_USER` | Restricted API and Prisma Studio identity (example name: `mcp_app`). |
+| `APP_DATABASE_PASSWORD` | Password for the API/Studio identity. |
+| `POSTGRES_EXPORTER_USER` | Monitoring-only PostgreSQL identity (example name: `mcp_exporter`). |
+| `POSTGRES_EXPORTER_PASSWORD` | Password for the monitoring identity. |
+
+Use unique URL-safe passwords for the three password variables. Do not put real secrets in this README, commit `.env`, or reuse production credentials locally. The local stack does not require Stripe or SMTP credentials because billing and email are disabled by default. If you enable billing, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; if you enable email, set `EMAIL_SMTP_URL` and a private 32-byte `EMAIL_PAYLOAD_ENCRYPTION_KEY`. Production signing keys and service credentials must come from the deployment secret store.
+
+Grafana defaults to `admin` / `admin` when `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are unset; set local values in `backend/.env` if you need Grafana authentication.
 
 ## Backend deployment image
 

@@ -8,6 +8,7 @@ import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import type { Prisma, OutboxEvent } from "@prisma/client";
 import nodemailer, { type Transporter } from "nodemailer";
 import { loadEnvironment } from "../config/environment";
+import { JobHandlerRegistry } from "../jobs/job-handler.registry";
 import { OutboxService } from "../jobs/outbox.service";
 
 export type EmailTemplate =
@@ -214,7 +215,7 @@ export class EmailDeliveryService {
 @Injectable()
 export class EmailJobRegistration {
   constructor(
-    private readonly handlers: import("../jobs/job-handler.registry").JobHandlerRegistry,
+    private readonly handlers: JobHandlerRegistry,
     private readonly delivery: EmailDeliveryService,
   ) {
     if (loadEnvironment().EMAIL_ENABLED) {

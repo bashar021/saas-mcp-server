@@ -46,7 +46,7 @@ CREATE TABLE "billing_prices" (
   CONSTRAINT "billing_prices_lookup_key_key" UNIQUE ("lookup_key")
 );
 CREATE INDEX "billing_prices_product_id_status_idx" ON "billing_prices"("product_id", "status");
-CREATE UNIQUE INDEX "billing_prices_one_active_revision_idx" ON "billing_prices"("product_id", "currency", COALESCE("interval"::text, 'ONE_TIME')) WHERE "status" = 'ACTIVE';
+CREATE UNIQUE INDEX "billing_prices_one_active_revision_idx" ON "billing_prices"("product_id", "currency", "interval") NULLS NOT DISTINCT WHERE "status" = 'ACTIVE';
 
 CREATE TABLE "product_entitlements" (
   "id" UUID NOT NULL,
@@ -63,7 +63,7 @@ CREATE TABLE "product_entitlements" (
   CONSTRAINT "product_entitlements_version_check" CHECK ("version" > 0),
   CONSTRAINT "product_entitlements_period_check" CHECK ("effective_until" IS NULL OR "effective_until" > "effective_from")
 );
-CREATE INDEX "product_entitlements_product_id_entitlement_type_entitlement_key_effective_from_idx" ON "product_entitlements"("product_id", "entitlement_type", "entitlement_key", "effective_from");
+CREATE INDEX "product_entitlements_effective_idx" ON "product_entitlements"("product_id", "entitlement_type", "entitlement_key", "effective_from");
 
 CREATE TABLE "tenant_entitlement_overrides" (
   "id" UUID NOT NULL,
