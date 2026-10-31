@@ -19,6 +19,10 @@ import { TenantProvisioningModule } from "./organizations/tenant-provisioning.mo
 import { CatalogModule } from "./catalog/catalog.module";
 import { QuotasModule } from "./quotas/quotas.module";
 import { BillingModule } from "./billing/billing.module";
+import { SettingsModule } from "./settings/settings.module";
+import { SearchModule } from "./search/search.module";
+import { WebhookModule } from "./webhooks/webhook.module";
+import { StorageModule } from "./storage/storage.module";
 
 @Module({
   imports: [
@@ -42,6 +46,10 @@ import { BillingModule } from "./billing/billing.module";
     CatalogModule,
     QuotasModule,
     BillingModule,
+    SettingsModule,
+    SearchModule,
+    WebhookModule,
+    StorageModule,
   ],
 })
 export class AppModule {}

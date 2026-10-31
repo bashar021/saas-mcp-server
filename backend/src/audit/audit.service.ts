@@ -49,7 +49,15 @@ export class AuditService {
   recordInTransaction(tx: Prisma.TransactionClient, input: AuditRecordInput) {
     const { organizationId } = requireTenantContext();
     this.validate(input);
-    return tx.auditEvent.create({
+    return this.writeAuditAndIntegrationEvent(tx, organizationId, input);
+  }
+
+  private async writeAuditAndIntegrationEvent(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    input: AuditRecordInput,
+  ) {
+    const audit = await tx.auditEvent.create({
       data: {
         organizationId,
         actorId: input.actorId,
@@ -67,6 +75,44 @@ export class AuditService {
         metadata: this.sanitizeMetadata(input.metadata ?? {}),
       },
     });
+    // Publish only an allowlisted, PII-minimal integration event in the same
+    // transaction as its audit record. Outbound webhooks consume this outbox.
+    const webhookEvents = new Set([
+      "tool.created",
+      "tool.published",
+      "tool.disabled",
+      "tool.version.created",
+      "tool.access_policy.updated",
+      "tool.invoked",
+      "tool.invocation.failed",
+      "backend.created",
+      "backend.enabled",
+      "backend.disabled",
+      "organization.settings.updated",
+      "organization.deactivated",
+      "organization.reactivated",
+      "organization.suspended",
+      "billing.subscription.active",
+      "billing.subscription.past_due",
+      "billing.subscription.canceled",
+    ]);
+    if (webhookEvents.has(input.eventType)) {
+      await tx.outboxEvent.create({
+        data: {
+          organizationId,
+          actorUserId: input.actorId,
+          eventType: input.eventType,
+          schemaVersion: 1,
+          payload: {
+            auditEventId: audit.id,
+            resourceType: input.resourceType ?? "resource",
+            resourceId: input.resourceId ?? "",
+            category: input.category,
+          },
+        },
+      });
+    }
+    return audit;
   }
 
   list(options: { limit: number; cursor?: string }) {

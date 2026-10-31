@@ -60,10 +60,28 @@ const environmentSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
-    BILLING_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
-    STRIPE_SECRET_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().regex(/^sk_(test|live)_[A-Za-z0-9]+$/).optional()),
-    STRIPE_WEBHOOK_SECRET: z.preprocess((value) => value === "" ? undefined : value, z.string().regex(/^whsec_[A-Za-z0-9]+$/).optional()),
-    STRIPE_API_VERSION: z.string().regex(/^\d{4}-\d{2}-\d{2}(\.[a-z]+)?$/).default("2025-04-30.basil"),
+    BILLING_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    STRIPE_SECRET_KEY: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z
+        .string()
+        .regex(/^sk_(test|live)_[A-Za-z0-9]+$/)
+        .optional(),
+    ),
+    STRIPE_WEBHOOK_SECRET: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z
+        .string()
+        .regex(/^whsec_[A-Za-z0-9]+$/)
+        .optional(),
+    ),
+    STRIPE_API_VERSION: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}(\.[a-z]+)?$/)
+      .default("2025-04-30.basil"),
     BILLING_APP_URL: z.string().url().default("http://localhost:3000"),
     EMAIL_SMTP_URL: optionalSmtpUrl(),
     EMAIL_FROM: z.string().email().default("no-reply@example.invalid"),
@@ -74,6 +92,13 @@ const environmentSchema = z
         "00000000000000000000000000000000000000000000000000000000000000e4",
       ),
     EMAIL_PAYLOAD_ENCRYPTION_KEY_PREVIOUS: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z
+        .string()
+        .regex(/^[0-9a-f]{64}$/i)
+        .optional(),
+    ),
+    WEBHOOK_ENCRYPTION_KEY: z.preprocess(
       (value) => (value === "" ? undefined : value),
       z
         .string()
@@ -250,17 +275,44 @@ const environmentSchema = z
         message: "production requires configured durable email delivery",
       });
     }
-    if (environment.BILLING_ENABLED && (!environment.STRIPE_SECRET_KEY || !environment.STRIPE_WEBHOOK_SECRET)) {
-      context.addIssue({ code: "custom", path: ["STRIPE_SECRET_KEY"], message: "BILLING_ENABLED requires Stripe API and webhook secrets" });
+    if (
+      environment.BILLING_ENABLED &&
+      (!environment.STRIPE_SECRET_KEY || !environment.STRIPE_WEBHOOK_SECRET)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["STRIPE_SECRET_KEY"],
+        message: "BILLING_ENABLED requires Stripe API and webhook secrets",
+      });
     }
     if (environment.BILLING_ENABLED && !environment.JOBS_ENABLED) {
-      context.addIssue({ code: "custom", path: ["JOBS_ENABLED"], message: "BILLING_ENABLED requires durable background jobs" });
+      context.addIssue({
+        code: "custom",
+        path: ["JOBS_ENABLED"],
+        message: "BILLING_ENABLED requires durable background jobs",
+      });
     }
-    if (environment.NODE_ENV === "production" && environment.BILLING_ENABLED && new URL(environment.BILLING_APP_URL).protocol !== "https:") {
-      context.addIssue({ code: "custom", path: ["BILLING_APP_URL"], message: "production billing return URLs require HTTPS" });
+    if (
+      environment.NODE_ENV === "production" &&
+      environment.BILLING_ENABLED &&
+      new URL(environment.BILLING_APP_URL).protocol !== "https:"
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["BILLING_APP_URL"],
+        message: "production billing return URLs require HTTPS",
+      });
     }
-    if (environment.NODE_ENV === "production" && environment.BILLING_ENABLED && !environment.STRIPE_SECRET_KEY?.startsWith("sk_live_")) {
-      context.addIssue({ code: "custom", path: ["STRIPE_SECRET_KEY"], message: "production billing requires a live Stripe secret key" });
+    if (
+      environment.NODE_ENV === "production" &&
+      environment.BILLING_ENABLED &&
+      !environment.STRIPE_SECRET_KEY?.startsWith("sk_live_")
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["STRIPE_SECRET_KEY"],
+        message: "production billing requires a live Stripe secret key",
+      });
     }
     if (environment.NODE_ENV === "production" && environment.JOBS_ENABLED) {
       const redisUrl = environment.REDIS_URL

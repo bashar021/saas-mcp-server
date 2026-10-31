@@ -74,12 +74,17 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://tempo:4318/v1/traces}
       LOKI_URL: ${LOKI_URL:-http://loki:3100}
       SENTRY_DSN: ${SENTRY_DSN:-}
+      WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY:-}
+      ASSET_STORAGE_PATH: /var/lib/mcp/assets
+      CLAMAV_HOST: ${CLAMAV_HOST:-}
+      CLAMAV_PORT: ${CLAMAV_PORT:-3310}
     ports:
       - "127.0.0.1:4100:4100"
       - "127.0.0.1:${POSTGRES_PORT:-4008}:5432"
     volumes:
       - mcp_postgres_data:/var/lib/postgresql/data
       - mcp_postgres_backups:/var/lib/postgresql/backups
+      - mcp_assets:/var/lib/mcp/assets
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -174,6 +179,7 @@ services:
 volumes:
   mcp_postgres_data:
   mcp_postgres_backups:
+  mcp_assets:
   mcp_prometheus_data:
   mcp_loki_data:
   mcp_tempo_data:

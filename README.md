@@ -92,6 +92,14 @@ docker compose --env-file backend/.env exec -T mcp mcp-verify-backup-restore "$B
 
 Backups persist in the named `mcp_postgres_backups` volume. Restore verification creates an isolated temporary database, validates that public tables were restored, and removes the temporary database. Production RPO, RTO, storage encryption, retention, and automated restore operations belong to the database operations module.
 
+## Stage 7 backend APIs
+
+Stage 7 backend routes are under `/api/v1`: profile and notification settings (`/me/profile`, `/me/notifications`), organization settings (`/organization-settings` including `/security`), assets (`/assets`, `/assets/me/avatar`, `/assets/organization/logo`), tenant-safe search (`/search`), and outbound webhooks (`/organization/webhooks`). Management routes use the authenticated user's organization and API permission guards. Settings writes use optimistic `expectedVersion` values; password/MFA/session security values are stored here, while enforcement must be wired into authentication/session policy before relying on them.
+
+Local assets are stored in the private `mcp_assets` Compose volume. Uploads are limited to 10 MiB (5 MiB for avatar/logo) and accept PNG, JPEG, GIF, WebP, and PDF based on file signatures. Set `CLAMAV_HOST` (and optionally `CLAMAV_PORT`) to a reachable ClamAV daemon; until scanning is configured, uploaded files stay pending and cannot be downloaded. Production still needs a private object-storage adapter, provider credentials, cleanup/quota integration, and scanner deployment. Webhook secrets are encrypted at rest: set `WEBHOOK_ENCRYPTION_KEY` to a secret-manager value generated as 32 random bytes encoded in hex (`openssl rand -hex 32`). Webhook creation fails closed without it. Durable delivery also requires `JOBS_ENABLED=true` and a reachable Redis service via `REDIS_URL`.
+
+Search currently covers tools, backend services, and permitted audit events with bounded offset pagination and validated sort fields; broader shared filters, cursor APIs, typeahead, and additional domain indexes remain planned.
+
 ## Backend commands
 
 For local development outside the container, run from `backend/`:
