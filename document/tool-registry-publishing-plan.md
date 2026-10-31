@@ -1,6 +1,6 @@
 # TOOL — Tenant Tool Registry and Publishing Lifecycle
 
-**Status:** Planned; greenfield. No prior schema, API, or behavior is assumed.
+**Status:** In progress (2026-10-31). Tenant registry, immutable versions/publications, restricted JSON Schema validation, access policy, privacy snapshot, and dispatch exist; concurrent DB lifecycle proof, complete audit/outbox guarantees, and deployment verification remain open.
 **Owner:** TOOL. **Prerequisites:** BACK, TENANT, RBAC, AUDIT. **Consumer:** MCPRT.
 **Scope:** draft, validate, version, publish, disable, and inspect tools that bind a JSON Schema contract to an approved BackendService. MCP protocol behavior belongs to MCPRT.
 

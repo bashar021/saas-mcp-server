@@ -14,6 +14,7 @@ export interface TenantContext {
   orgStatus: OrganizationStatus;
   userId: string;
   role: MembershipRole | "SYSTEM";
+  permissions?: string[];
   resolvedVia: TenantResolutionSource;
   resolvedAt: number;
 }

@@ -6,6 +6,12 @@ import { DatabaseModule } from "./database/database.module";
 import { ObservabilityModule } from "./observability/observability.module";
 import { OrganizationsModule } from "./organizations/organizations.module";
 import { TenantModule } from "./tenant/tenant.module";
+import { RbacModule } from "./rbac/rbac.module";
+import { AuditModule } from "./audit/audit.module";
+import { BackendServicesModule } from "./backend-services/backend-services.module";
+import { PrivacyModule } from "./privacy/privacy.module";
+import { ToolModule } from "./tools/tool.module";
+import { McpModule } from "./mcp/mcp.module";
 
 @Module({
   imports: [
@@ -16,6 +22,12 @@ import { TenantModule } from "./tenant/tenant.module";
     OrganizationsModule,
     HealthModule,
     TenantModule,
+    RbacModule,
+    AuditModule,
+    BackendServicesModule,
+    PrivacyModule,
+    ToolModule,
+    McpModule,
   ],
 })
 export class AppModule {}

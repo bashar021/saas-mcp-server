@@ -48,33 +48,105 @@ enum MembershipStatus {
   REMOVED
 }
 
+enum AuditCategory {
+  AUTH
+  ORGANIZATION
+  MEMBERSHIP
+  AUTHORIZATION
+  API_KEY
+  BACKEND
+  TOOL
+  PRIVACY
+  SYSTEM
+
+  @@map("audit_category")
+}
+
+enum AuditSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+
+  @@map("audit_severity")
+}
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+  DENIED
+
+  @@map("audit_outcome")
+}
+
+enum BackendServiceStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum BackendAuthMode {
+  NONE
+  BEARER_REF
+  API_KEY_REF
+}
+
+enum PrivacyPolicyStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum PrivacyDirection {
+  INPUT
+  OUTPUT
+}
+
+enum PrivacyAction {
+  ALLOW
+  REDACT
+  MASK
+  BLOCK
+}
+
+enum ToolStatus {
+  DRAFT
+  ARCHIVED
+}
+
+enum PublicationStatus {
+  ACTIVE
+  REPLACED
+  DISABLED
+}
+
 model User {
-  id                  String            @id @default(uuid()) @db.Uuid
-  email               String            @unique
-  normalizedEmail     String            @unique @map("normalized_email")
+  id                  String              @id @default(uuid()) @db.Uuid
+  email               String              @unique
+  normalizedEmail     String              @unique @map("normalized_email")
   name                String
-  avatarUrl           String?           @map("avatar_url")
-  passwordHash        String?           @map("password_hash")
-  emailVerified       Boolean           @default(false) @map("email_verified")
-  emailVerifiedAt     DateTime?         @map("email_verified_at")
-  verificationToken   String?           @unique @map("verification_token")
-  verificationExpiry  DateTime?         @map("verification_expiry")
-  passwordResetToken  String?           @unique @map("password_reset_token")
-  passwordResetExpiry DateTime?         @map("password_reset_expiry")
-  lastLoginAt         DateTime?         @map("last_login_at")
-  failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
-  lockedUntil         DateTime?         @map("locked_until")
-  status              UserStatus        @default(PENDING_VERIFICATION)
-  deletedAt           DateTime?         @map("deleted_at")
-  createdAt           DateTime          @default(now()) @map("created_at")
-  updatedAt           DateTime          @updatedAt @map("updated_at")
+  avatarUrl           String?             @map("avatar_url")
+  passwordHash        String?             @map("password_hash")
+  emailVerified       Boolean             @default(false) @map("email_verified")
+  emailVerifiedAt     DateTime?           @map("email_verified_at")
+  verificationToken   String?             @unique @map("verification_token")
+  verificationExpiry  DateTime?           @map("verification_expiry")
+  passwordResetToken  String?             @unique @map("password_reset_token")
+  passwordResetExpiry DateTime?           @map("password_reset_expiry")
+  lastLoginAt         DateTime?           @map("last_login_at")
+  failedLoginAttempts Int                 @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?           @map("locked_until")
+  status              UserStatus          @default(PENDING_VERIFICATION)
+  deletedAt           DateTime?           @map("deleted_at")
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
   memberships         Membership[]
   sessions            Session[]
   refreshTokens       RefreshToken[]
   passwordHistory     PasswordHistory[]
   oauthAccounts       OAuthAccount[]
   apiKeysCreated      ApiKey[]
-  invitationsSent     Invitation[]      @relation("InvitationSender")
+  invitationsSent     Invitation[]        @relation("InvitationSender")
   mfaDevices          MfaDevice[]
   recoveryCodes       RecoveryCode[]
   mfaChallenges       MfaChallenge[]
@@ -102,6 +174,9 @@ model Organization {
   ssoConfiguration SsoConfiguration?
   apiKeys          ApiKey[]
   sessions         Session[]
+  backendServices  BackendService[]
+  privacyPolicies  PrivacyPolicy[]
+  tools            Tool[]
   refreshTokens    RefreshToken[]
   mfaChallenges    MfaChallenge[]
   invitations      Invitation[]
@@ -112,23 +187,205 @@ model Organization {
   @@map("organizations")
 }
 
-model Membership {
+model BackendService {
+  id               String               @id @default(uuid()) @db.Uuid
+  organizationId   String               @map("organization_id") @db.Uuid
+  name             String
+  slug             String
+  baseUrl          String               @map("base_url")
+  allowedHosts     String[]             @default([]) @map("allowed_hosts")
+  authMode         BackendAuthMode      @default(NONE) @map("auth_mode")
+  credentialRef    String?              @map("credential_ref")
+  status           BackendServiceStatus @default(ACTIVE)
+  timeoutMs        Int                  @default(10000) @map("timeout_ms")
+  maxRequestBytes  Int                  @default(1048576) @map("max_request_bytes")
+  maxResponseBytes Int                  @default(2097152) @map("max_response_bytes")
+  createdByUserId  String               @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tools            Tool[]
+
+  @@unique([organizationId, slug])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@map("backend_services")
+}
+
+model Tool {
+  id               String             @id @default(uuid()) @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  backendServiceId String             @map("backend_service_id") @db.Uuid
+  name             String
+  normalizedName   String             @map("normalized_name")
+  description      String
+  status           ToolStatus         @default(DRAFT)
+  createdByUserId  String             @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  backendService   BackendService     @relation(fields: [organizationId, backendServiceId], references: [organizationId, id], onDelete: Restrict)
+  versions         ToolVersion[]
+  publications     ToolPublication[]
+  accessPolicies   ToolAccessPolicy[]
+
+  @@unique([organizationId, normalizedName])
+  @@unique([organizationId, id])
+  @@index([organizationId, status, updatedAt])
+  @@index([organizationId, backendServiceId])
+  @@map("tools")
+}
+
+model ToolVersion {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @map("organization_id") @db.Uuid
+  toolId           String            @map("tool_id") @db.Uuid
+  version          Int
+  inputSchema      Json              @map("input_schema") @db.JsonB
+  outputSchema     Json              @map("output_schema") @db.JsonB
+  requestMapping   Json              @map("request_mapping") @db.JsonB
+  responseMapping  Json              @map("response_mapping") @db.JsonB
+  privacyPolicyKey String?           @map("privacy_policy_key")
+  createdByUserId  String            @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at")
+  tool             Tool              @relation(fields: [organizationId, toolId], references: [organizationId, id], onDelete: Restrict)
+  publications     ToolPublication[]
+
+  @@unique([organizationId, toolId, version])
+  @@unique([organizationId, toolId, id])
+  @@index([organizationId, toolId, createdAt(sort: Desc)])
+  @@map("tool_versions")
+}
+
+model ToolPublication {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @map("organization_id") @db.Uuid
+  toolId            String            @map("tool_id") @db.Uuid
+  versionId         String            @map("version_id") @db.Uuid
+  status            PublicationStatus @default(ACTIVE)
+  executionSnapshot Json              @map("execution_snapshot") @db.JsonB
+  publishedByUserId String            @map("published_by_user_id") @db.Uuid
+  disabledAt        DateTime?         @map("disabled_at")
+  disabledReason    String?           @map("disabled_reason")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  tool              Tool              @relation(fields: [organizationId, toolId], references: [organizationId, id], onDelete: Restrict)
+  version           ToolVersion       @relation(fields: [organizationId, toolId, versionId], references: [organizationId, toolId, id], onDelete: Restrict)
+
+  @@index([organizationId, toolId, status, createdAt(sort: Desc)])
+  @@map("tool_publications")
+}
+
+model ToolAccessPolicy {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  toolId         String         @map("tool_id") @db.Uuid
+  role           MembershipRole
+  canExecute     Boolean        @default(false) @map("can_execute")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  tool           Tool           @relation(fields: [organizationId, toolId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, toolId, role])
+  @@index([organizationId, toolId, canExecute])
+  @@map("tool_access_policies")
+}
+
+model PrivacyPolicy {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @map("organization_id") @db.Uuid
+  policyKey       String                @map("policy_key")
+  version         Int
+  status          PrivacyPolicyStatus   @default(DRAFT)
+  activatedAt     DateTime?             @map("activated_at")
+  createdByUserId String                @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  rules           PrivacyRule[]
+  allowedFields   PrivacyAllowedField[]
+
+  @@unique([organizationId, policyKey, version])
+  @@unique([organizationId, id])
+  @@index([organizationId, status, updatedAt])
+  @@map("privacy_policies")
+}
+
+model PrivacyRule {
   id             String           @id @default(uuid()) @db.Uuid
-  userId         String           @map("user_id") @db.Uuid
   organizationId String           @map("organization_id") @db.Uuid
-  role           MembershipRole   @default(MEMBER)
-  status         MembershipStatus @default(ACTIVE)
-  invitedBy      String?          @map("invited_by") @db.Uuid
-  invitedAt      DateTime?        @map("invited_at")
-  joinedAt       DateTime?        @map("joined_at")
+  policyId       String           @map("policy_id") @db.Uuid
+  direction      PrivacyDirection
+  dataPath       String           @map("data_path")
+  classification String
+  action         PrivacyAction
+  priority       Int              @default(100)
   createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
-  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  invitationsSent Invitation[]      @relation("MembershipInviter")
-  sessions        Session[]         @relation("MembershipSessions")
-  apiKeys         ApiKey[]          @relation("MembershipApiKeys")
-  mfaChallenges   MfaChallenge[]    @relation("MembershipMfaChallenges")
+  policy         PrivacyPolicy    @relation(fields: [organizationId, policyId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, policyId, direction, dataPath, classification, priority])
+  @@index([organizationId, policyId, direction, priority])
+  @@map("privacy_rules")
+}
+
+model PrivacyAllowedField {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  policyId       String           @map("policy_id") @db.Uuid
+  direction      PrivacyDirection
+  dataPath       String           @map("data_path")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  policy         PrivacyPolicy    @relation(fields: [organizationId, policyId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, policyId, direction, dataPath])
+  @@index([organizationId, policyId])
+  @@map("privacy_allowed_fields")
+}
+
+/// Append-only tenant audit record. organizationId intentionally has no
+/// Organization FK so the attribution survives tenant deactivation/deletion.
+/// Never store request/response bodies, credentials, or bearer tokens here.
+model AuditEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  actorId        String?       @map("actor_id") @db.Uuid
+  actorType      String        @map("actor_type")
+  eventType      String        @map("event_type")
+  category       AuditCategory
+  severity       AuditSeverity @default(INFO)
+  outcome        AuditOutcome  @default(SUCCESS)
+  resourceType   String?       @map("resource_type")
+  resourceId     String?       @map("resource_id")
+  requestId      String?       @map("request_id")
+  correlationId  String?       @map("correlation_id")
+  durationMs     Int?          @map("duration_ms")
+  upstreamCode   String?       @map("upstream_code")
+  metadata       Json          @default("{}") @db.JsonB
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, eventType, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([requestId])
+  @@map("audit_events")
+}
+
+model Membership {
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  role            MembershipRole   @default(MEMBER)
+  status          MembershipStatus @default(ACTIVE)
+  invitedBy       String?          @map("invited_by") @db.Uuid
+  invitedAt       DateTime?        @map("invited_at")
+  joinedAt        DateTime?        @map("joined_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitationsSent Invitation[]     @relation("MembershipInviter")
+  sessions        Session[]        @relation("MembershipSessions")
+  apiKeys         ApiKey[]         @relation("MembershipApiKeys")
+  mfaChallenges   MfaChallenge[]   @relation("MembershipMfaChallenges")
 
   @@unique([userId, organizationId])
   @@index([organizationId, status])
@@ -137,19 +394,19 @@ model Membership {
 }
 
 model Invitation {
-  id              String         @id @default(uuid()) @db.Uuid
-  email           String
-  normalizedEmail String         @map("normalized_email")
-  organizationId  String         @map("organization_id") @db.Uuid
-  role            MembershipRole @default(MEMBER)
-  invitedByUserId String         @map("invited_by_user_id") @db.Uuid
-  tokenHash       String         @unique @map("token_hash")
-  expiresAt       DateTime       @map("expires_at")
-  acceptedAt      DateTime?      @map("accepted_at")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  invitedBy       User           @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: Restrict)
-  inviterMembership Membership   @relation("MembershipInviter", fields: [invitedByUserId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "invitations_inviter_membership_fkey")
+  id                String         @id @default(uuid()) @db.Uuid
+  email             String
+  normalizedEmail   String         @map("normalized_email")
+  organizationId    String         @map("organization_id") @db.Uuid
+  role              MembershipRole @default(MEMBER)
+  invitedByUserId   String         @map("invited_by_user_id") @db.Uuid
+  tokenHash         String         @unique @map("token_hash")
+  expiresAt         DateTime       @map("expires_at")
+  acceptedAt        DateTime?      @map("accepted_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  organization      Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy         User           @relation("InvitationSender", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  inviterMembership Membership     @relation("MembershipInviter", fields: [invitedByUserId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "invitations_inviter_membership_fkey")
 
   @@index([organizationId, normalizedEmail, acceptedAt])
   @@index([expiresAt])
@@ -157,10 +414,10 @@ model Invitation {
 }
 
 model Session {
-  id                       String    @id @default(uuid()) @db.Uuid
-  userId                   String    @map("user_id") @db.Uuid
-  organizationId           String    @map("organization_id") @db.Uuid
-  refreshTokenHash         String    @unique @map("refresh_token_hash")
+  id                       String         @id @default(uuid()) @db.Uuid
+  userId                   String         @map("user_id") @db.Uuid
+  organizationId           String         @map("organization_id") @db.Uuid
+  refreshTokenHash         String         @unique @map("refresh_token_hash")
   // AUTH plan section 11 (reuse detection): the plan's own sketch only
   // catches reuse of a token belonging to an already-revoked session
   // (logout, lockout) — rotating a token overwrites refreshTokenHash in
@@ -168,61 +425,61 @@ model Session {
   // not "revoked", and silently passes through undetected. This column
   // keeps exactly one generation of history so that case is also caught:
   // on each rotation the previous hash moves here before being overwritten.
-  previousRefreshTokenHash String?   @map("previous_refresh_token_hash")
-  deviceFingerprint        String?   @map("device_fingerprint")
-  authMethod               String    @default("PASSWORD") @map("auth_method")
-  mfaVerified              Boolean   @default(false) @map("mfa_verified")
-  mfaMethod                String?   @map("mfa_method")
+  previousRefreshTokenHash String?        @map("previous_refresh_token_hash")
+  deviceFingerprint        String?        @map("device_fingerprint")
+  authMethod               String         @default("PASSWORD") @map("auth_method")
+  mfaVerified              Boolean        @default(false) @map("mfa_verified")
+  mfaMethod                String?        @map("mfa_method")
   role                     MembershipRole
-  orgSlug                  String    @map("org_slug")
-  familyId                 String    @map("family_id") @db.Uuid
-  tokenGeneration          Int       @default(1) @map("token_generation")
-  ipAddress                String?   @map("ip_address")
-  lastIp                   String?   @map("last_ip")
-  userAgent                String?   @map("user_agent")
-  lastActiveAt             DateTime  @default(now()) @map("last_active_at")
-  expiresAt                DateTime  @map("expires_at")
-  idleExpiresAt            DateTime  @map("idle_expires_at")
-  refreshLifetimeMs        BigInt    @map("refresh_lifetime_ms")
-  idleTimeoutMs            BigInt    @map("idle_timeout_ms")
-  rememberMe               Boolean   @default(false) @map("remember_me")
-  revokedAt                DateTime? @map("revoked_at")
-  revokedReason            String?   @map("revoked_reason")
-  createdAt                DateTime  @default(now()) @map("created_at")
-  user                     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership               Membership @relation("MembershipSessions", fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "sessions_membership_scope_fkey")
+  orgSlug                  String         @map("org_slug")
+  familyId                 String         @map("family_id") @db.Uuid
+  tokenGeneration          Int            @default(1) @map("token_generation")
+  ipAddress                String?        @map("ip_address")
+  lastIp                   String?        @map("last_ip")
+  userAgent                String?        @map("user_agent")
+  lastActiveAt             DateTime       @default(now()) @map("last_active_at")
+  expiresAt                DateTime       @map("expires_at")
+  idleExpiresAt            DateTime       @map("idle_expires_at")
+  refreshLifetimeMs        BigInt         @map("refresh_lifetime_ms")
+  idleTimeoutMs            BigInt         @map("idle_timeout_ms")
+  rememberMe               Boolean        @default(false) @map("remember_me")
+  revokedAt                DateTime?      @map("revoked_at")
+  revokedReason            String?        @map("revoked_reason")
+  createdAt                DateTime       @default(now()) @map("created_at")
+  user                     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization             Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership               Membership     @relation("MembershipSessions", fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "sessions_membership_scope_fkey")
   refreshTokens            RefreshToken[]
 
+  // Composite target prevents a refresh-token row from pointing at a session
+  // belonging to another user, organization, or token family.
+  @@unique([id, userId, organizationId, familyId], map: "sessions_scope_identity_key")
   @@index([userId, revokedAt])
   @@index([organizationId, revokedAt])
   @@index([familyId])
   @@index([expiresAt])
   @@index([previousRefreshTokenHash])
-  // Composite target prevents a refresh-token row from pointing at a session
-  // belonging to another user, organization, or token family.
-  @@unique([id, userId, organizationId, familyId], map: "sessions_scope_identity_key")
   @@map("sessions")
 }
 
 model RefreshToken {
-  id             String    @id @default(uuid()) @db.Uuid
-  tokenHash      String    @unique @map("token_hash")
-  userId         String    @map("user_id") @db.Uuid
-  organizationId String    @map("organization_id") @db.Uuid
-  sessionId      String    @map("session_id") @db.Uuid
-  familyId       String    @map("family_id") @db.Uuid
-  generation     Int       @default(1)
-  expiresAt      DateTime  @map("expires_at")
-  consumedAt     DateTime? @map("consumed_at")
-  revokedAt      DateTime? @map("revoked_at")
-  revokeReason   String?   @map("revoke_reason")
-  ipAddress      String?   @map("ip_address")
-  userAgent      String?   @map("user_agent")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String       @id @default(uuid()) @db.Uuid
+  tokenHash      String       @unique @map("token_hash")
+  userId         String       @map("user_id") @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  sessionId      String       @map("session_id") @db.Uuid
+  familyId       String       @map("family_id") @db.Uuid
+  generation     Int          @default(1)
+  expiresAt      DateTime     @map("expires_at")
+  consumedAt     DateTime?    @map("consumed_at")
+  revokedAt      DateTime?    @map("revoked_at")
+  revokeReason   String?      @map("revoke_reason")
+  ipAddress      String?      @map("ip_address")
+  userAgent      String?      @map("user_agent")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  session        Session   @relation(fields: [sessionId, userId, organizationId, familyId], references: [id, userId, organizationId, familyId], onDelete: Cascade, onUpdate: Cascade, map: "refresh_tokens_session_scope_fkey")
+  session        Session      @relation(fields: [sessionId, userId, organizationId, familyId], references: [id, userId, organizationId, familyId], onDelete: Cascade, onUpdate: Cascade, map: "refresh_tokens_session_scope_fkey")
 
   @@unique([familyId, generation])
   @@index([familyId, revokedAt])
@@ -396,17 +653,17 @@ model RecoveryCode {
 /// token sidesteps that class of bug entirely: it is verified by exactly one
 /// code path (MfaService.completeChallenge) and nothing else recognizes it.
 model MfaChallenge {
-  id             String       @id @default(uuid()) @db.Uuid
-  userId         String       @map("user_id") @db.Uuid
-  organizationId String?      @map("organization_id") @db.Uuid
-  tokenHash      String       @unique @map("token_hash")
-  rememberMe     Boolean      @default(false) @map("remember_me")
-  expiresAt      DateTime     @map("expires_at")
-  consumedAt     DateTime?    @map("consumed_at")
-  createdAt      DateTime     @default(now()) @map("created_at")
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  organizationId String?       @map("organization_id") @db.Uuid
+  tokenHash      String        @unique @map("token_hash")
+  rememberMe     Boolean       @default(false) @map("remember_me")
+  expiresAt      DateTime      @map("expires_at")
+  consumedAt     DateTime?     @map("consumed_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership     Membership?  @relation("MembershipMfaChallenges", fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "mfa_challenges_membership_scope_fkey")
+  membership     Membership?   @relation("MembershipMfaChallenges", fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade, onUpdate: Cascade, map: "mfa_challenges_membership_scope_fkey")
 
   @@index([userId])
   @@map("mfa_challenges")

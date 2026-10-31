@@ -18,4 +18,6 @@ export interface AuthenticatedUser {
   sessionId: string;
   /** User's email at token-issuance time — JWT `email` claim. */
   email: string;
+  /** API-key principals receive the key's explicit grant set. JWT principals omit it. */
+  permissions?: string[];
 }

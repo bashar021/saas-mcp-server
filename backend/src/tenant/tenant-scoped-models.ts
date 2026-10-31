@@ -14,6 +14,15 @@ export const TENANT_SCOPED_MODELS = [
   "SsoConfiguration",
   "ApiKey",
   "MfaChallenge",
+  "AuditEvent",
+  "BackendService",
+  "Tool",
+  "ToolVersion",
+  "ToolPublication",
+  "ToolAccessPolicy",
+  "PrivacyPolicy",
+  "PrivacyRule",
+  "PrivacyAllowedField",
 ] as const;
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];
@@ -23,6 +32,17 @@ export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];
  * implemented. Keep narrower than TENANT_SCOPED_MODELS: organizationId alone
  * is not sufficient to make an authentication/bootstrap table RLS-safe.
  */
-export const RLS_ENABLED_MODELS = ["SsoConfiguration"] as const;
+export const RLS_ENABLED_MODELS = [
+  "SsoConfiguration",
+  "AuditEvent",
+  "BackendService",
+  "Tool",
+  "ToolVersion",
+  "ToolPublication",
+  "ToolAccessPolicy",
+  "PrivacyPolicy",
+  "PrivacyRule",
+  "PrivacyAllowedField",
+] as const;
 
 export type RlsEnabledModel = (typeof RLS_ENABLED_MODELS)[number];

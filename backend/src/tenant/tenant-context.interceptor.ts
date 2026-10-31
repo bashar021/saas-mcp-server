@@ -35,7 +35,12 @@ export class TenantContextInterceptor implements NestInterceptor {
 
     const source = isApiKeySessionId(principal.sessionId) ? "api_key" : "jwt";
     return from(this.tenantContext.resolvePrincipal(principal, source)).pipe(
-      mergeMap((tenant) => runHandler(tenant)),
+      mergeMap((tenant) =>
+        runHandler({
+          ...tenant,
+          ...(principal.permissions ? { permissions: principal.permissions } : {}),
+        }),
+      ),
     );
   }
 }

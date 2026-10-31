@@ -1,6 +1,6 @@
 # BACK — Backend Service Registry and Safe HTTP Proxy
 
-**Status:** Planned; greenfield. No existing code or database schema is assumed.
+**Status:** In progress (2026-10-31). Tenant registry and constrained HTTPS executor exist; secret-manager credential integration, complete adversarial upstream tests, and database/deployment verification remain open.
 **Owner:** BACK. **Prerequisites:** TENANT, RBAC, GW, AUDIT. **Consumers:** TOOL, MCPRT.
 **Scope:** tenant-owned registration of upstream HTTP services and a constrained executor boundary. General-purpose, multi-backend SaaS; no Carrum integration or destination-specific authentication behavior.
 

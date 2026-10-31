@@ -1,0 +1,132 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { isIP } from "node:net";
+import { PrismaService } from "../database/prisma.service";
+import { withTenantTransaction } from "../database/with-tenant-transaction";
+import { AuditService } from "../audit/audit.service";
+import { requireTenantContext } from "../database/tenant-context.store";
+import type { CreateBackendServiceDto } from "./dto/create-backend-service.dto";
+
+function parseBaseUrl(value: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new BadRequestException("Backend URL is invalid");
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    isIP(url.hostname) !== 0 ||
+    !url.hostname.includes(".")
+  ) {
+    throw new BadRequestException(
+      "Backend URL must be an HTTPS DNS origin without credentials, query, or fragment",
+    );
+  }
+  return url;
+}
+
+@Injectable()
+export class BackendServicesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  list() {
+    const { organizationId } = requireTenantContext();
+    return withTenantTransaction(this.prisma, (tx) =>
+      tx.backendService.findMany({
+        where: { organizationId },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          baseUrl: true,
+          status: true,
+          authMode: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+    );
+  }
+
+  async create(input: CreateBackendServiceDto) {
+    const { organizationId, userId } = requireTenantContext();
+    const url = parseBaseUrl(input.baseUrl);
+    const slug = input.name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 80);
+    if (!slug) throw new BadRequestException("Backend name is invalid");
+
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const service = await tx.backendService.create({
+        data: {
+          organizationId,
+          createdByUserId: userId,
+          name: input.name.trim(),
+          slug,
+          baseUrl: url.toString(),
+          allowedHosts: [url.hostname.toLowerCase()],
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          baseUrl: true,
+          status: true,
+          authMode: true,
+          createdAt: true,
+        },
+      });
+      await this.audit.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: "backend.created",
+        category: "BACKEND",
+        severity: "MEDIUM",
+        resourceType: "BackendService",
+        resourceId: service.id,
+      });
+      return service;
+    });
+  }
+
+  async setStatus(id: string, status: "ACTIVE" | "DISABLED") {
+    const { organizationId, userId } = requireTenantContext();
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const existing = await tx.backendService.findFirst({
+        where: { id, organizationId },
+        select: { id: true, status: true },
+      });
+      if (!existing) throw new NotFoundException("Backend service not found");
+      const result = await tx.backendService.update({
+        where: { id: existing.id },
+        data: { status },
+        select: { id: true, name: true, status: true, updatedAt: true },
+      });
+      await this.audit.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: status === "ACTIVE" ? "backend.enabled" : "backend.disabled",
+        category: "BACKEND",
+        severity: "MEDIUM",
+        resourceType: "BackendService",
+        resourceId: id,
+      });
+      return result;
+    });
+  }
+}

@@ -25,6 +25,8 @@ import {
 } from "../refresh-token-cookie";
 import { SetSsoConfigDto } from "./dto/set-sso-config.dto";
 import { SsoService } from "./sso.service";
+import { PermissionsGuard } from "../../rbac/permissions.guard";
+import { RequirePermissions } from "../../rbac/require-permissions.decorator";
 
 /**
  * AM plan section 16. Config CRUD is scoped to the caller's own
@@ -84,11 +86,15 @@ export class SsoController {
   }
 
   @Get("config")
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions("sso:manage")
   getConfig(@CurrentUser() user: AuthenticatedUser) {
     return this.ssoService.getConfig(user.organizationId);
   }
 
   @Post("config")
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions("sso:manage")
   @HttpCode(HttpStatus.OK)
   async setConfig(
     @CurrentUser() user: AuthenticatedUser,

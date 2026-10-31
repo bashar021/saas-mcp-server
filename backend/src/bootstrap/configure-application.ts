@@ -90,6 +90,8 @@ export function configureApplication(
         path: ".well-known/openid-configuration",
         method: RequestMethod.GET,
       },
+      // MCP Streamable HTTP uses a stable, unversioned protocol endpoint.
+      { path: "mcp", method: RequestMethod.ALL },
     ],
   });
   app.useGlobalPipes(

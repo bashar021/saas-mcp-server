@@ -14,7 +14,7 @@
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
+> **Status**: In progress — partial backend implementation (2026-10-31). Event model, tenant writer, query API, RBAC, append-only/RLS migration, and focused tests exist. Database application, complete event coverage, retention execution, and rollout evidence remain open.
 > **Last updated**: 2026-10-26
 > **Scope**: Centralized audit logging service, unified AuditLog Prisma model, event listeners that consume ALL domain events from every module, audit trail API (list/filter/export), admin dashboard UI, retention policies, immutability guarantees, full-text search, compliance-ready export (CSV/JSON)  
 > **Depends on**: AUTH, TENANT; authoritative gates are listed above and in [modules.md](modules.md).

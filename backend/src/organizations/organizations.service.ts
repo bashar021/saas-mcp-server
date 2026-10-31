@@ -14,6 +14,7 @@ import {
 import type { CreateApiKeyDto } from "../auth/api-key/dto/create-api-key.dto";
 import { generateOrgSlug } from "../auth/org-slug.util";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
+import { isPermission, rolePermissions } from "../rbac/permissions";
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -48,10 +49,11 @@ export class OrganizationsService {
     return { ...organization, role: "OWNER" as const };
   }
 
-  listForUser(userId: string) {
+  listForUser(userId: string, organizationId?: string) {
     return this.prisma.membership.findMany({
       where: {
         userId,
+        ...(organizationId ? { organizationId } : {}),
         status: "ACTIVE",
         organization: { status: "ACTIVE", deletedAt: null },
       },
@@ -451,6 +453,7 @@ export class OrganizationsService {
     organizationId: string,
     input: CreateApiKeyDto,
   ): Promise<CreatedApiKey> {
+    this.assertApiKeyGrantSubset(user, input.permissions ?? []);
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireManager(user, organizationId, tx);
@@ -471,11 +474,36 @@ export class OrganizationsService {
     keyId: string,
     changes: { name?: string; permissions?: string[] },
   ) {
+    if (changes.permissions) {
+      this.assertApiKeyGrantSubset(user, changes.permissions);
+    }
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireManager(user, organizationId, tx);
       return this.apiKeys.update(organizationId, keyId, changes, tx);
     });
+  }
+
+  private assertApiKeyGrantSubset(
+    user: AuthenticatedUser,
+    requestedPermissions: string[],
+  ): void {
+    const roleGrants = new Set(rolePermissions(user.role));
+    const callerGrants = user.permissions
+      ? new Set(user.permissions.filter(isPermission))
+      : roleGrants;
+    if (
+      requestedPermissions.some(
+        (permission) =>
+          !isPermission(permission) ||
+          !roleGrants.has(permission) ||
+          !callerGrants.has(permission),
+      )
+    ) {
+      throw new ForbiddenException(
+        "API keys cannot be granted permissions the caller does not hold",
+      );
+    }
   }
 
   async revokeApiKey(

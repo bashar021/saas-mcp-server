@@ -1,0 +1,45 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import type { Request } from "express";
+import { isApiKeySessionId } from "../auth/api-key/api-key.service";
+import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
+import { REQUIRED_PERMISSIONS } from "./require-permissions.decorator";
+import {
+  hasRolePermission,
+  isPermission,
+  type Permission,
+} from "./permissions";
+
+@Injectable()
+export class PermissionsGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const required = this.reflector.getAllAndOverride<Permission[]>(
+      REQUIRED_PERMISSIONS,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!required?.length) return true;
+
+    const request = context.switchToHttp().getRequest<Request>();
+    const principal = request.user as AuthenticatedUser | undefined;
+    if (!principal)
+      throw new ForbiddenException("Authenticated principal required");
+
+    const keyPermissions = isApiKeySessionId(principal.sessionId)
+      ? new Set((principal.permissions ?? []).filter(isPermission))
+      : undefined;
+    const allowed = required.every(
+      (permission) =>
+        hasRolePermission(principal.role, permission) &&
+        (!keyPermissions || keyPermissions.has(permission)),
+    );
+    if (!allowed) throw new ForbiddenException("Insufficient permission");
+    return true;
+  }
+}

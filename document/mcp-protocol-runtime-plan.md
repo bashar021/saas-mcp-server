@@ -1,6 +1,6 @@
 # MCPRT — MCP Protocol Runtime
 
-**Status:** Planned; greenfield. No existing MCP SDK, endpoint, catalog, or transport behavior is assumed.
+**Status:** In progress (2026-10-31). Official SDK v2 sessionless Streamable HTTP endpoint and authenticated published-tool dispatch exist; SDK conformance, full isolated end-to-end HTTP tests, and deployed lifecycle verification remain open.
 **Owner:** MCPRT. **Prerequisites:** TOOL, BACK, PII, AUTH, RBAC. **Scope:** expose the tenant-authorized published tool catalog and execute calls through BACK and PII.
 
 ## Design boundaries

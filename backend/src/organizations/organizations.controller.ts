@@ -12,6 +12,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import type { Request, Response } from "express";
@@ -33,9 +34,12 @@ import { UpdateMembershipDto } from "./dto/update-membership.dto";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
 import { UpdateOrganizationApiKeyDto } from "./dto/update-api-key.dto";
 import { OrganizationsService } from "./organizations.service";
+import { PermissionsGuard } from "../rbac/permissions.guard";
+import { RequirePermissions } from "../rbac/require-permissions.decorator";
 
 @ApiTags("organizations")
 @Controller()
+@UseGuards(PermissionsGuard)
 export class OrganizationsController {
   constructor(
     private readonly organizations: OrganizationsService,
@@ -44,11 +48,16 @@ export class OrganizationsController {
   ) {}
 
   @Get("organizations")
+  @RequirePermissions("organization:read")
   list(@CurrentUser() user: AuthenticatedUser) {
-    return this.organizations.listForUser(user.userId);
+    return this.organizations.listForUser(
+      user.userId,
+      isApiKeySessionId(user.sessionId) ? user.organizationId : undefined,
+    );
   }
 
   @Post("organizations")
+  @RequirePermissions("organization:read")
   @HttpCode(HttpStatus.CREATED)
   create(
     @CurrentUser() user: AuthenticatedUser,
@@ -58,6 +67,7 @@ export class OrganizationsController {
   }
 
   @Get("organizations/:id")
+  @RequirePermissions("organization:read")
   get(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
@@ -66,6 +76,7 @@ export class OrganizationsController {
   }
 
   @Patch("organizations/:id")
+  @RequirePermissions("organization:update")
   update(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
@@ -76,6 +87,7 @@ export class OrganizationsController {
   }
 
   @Delete("organizations/:id")
+  @RequirePermissions("organization:delete")
   @HttpCode(HttpStatus.OK)
   deactivate(
     @CurrentUser() user: AuthenticatedUser,
@@ -126,6 +138,7 @@ export class OrganizationsController {
   }
 
   @Get("organizations/:id/members")
+  @RequirePermissions("membership:read")
   listMembers(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
@@ -134,6 +147,7 @@ export class OrganizationsController {
   }
 
   @Post("organizations/:id/members/invite")
+  @RequirePermissions("membership:invite")
   @HttpCode(HttpStatus.CREATED)
   invite(
     @CurrentUser() user: AuthenticatedUser,
@@ -144,6 +158,7 @@ export class OrganizationsController {
   }
 
   @Patch("organizations/:id/members/:userId")
+  @RequirePermissions("membership:update")
   updateMember(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
@@ -154,6 +169,7 @@ export class OrganizationsController {
   }
 
   @Delete("organizations/:id/members/:userId")
+  @RequirePermissions("membership:remove")
   @HttpCode(HttpStatus.OK)
   removeMember(
     @CurrentUser() user: AuthenticatedUser,
@@ -164,6 +180,7 @@ export class OrganizationsController {
   }
 
   @Get("organizations/:id/api-keys")
+  @RequirePermissions("api-key:manage")
   listApiKeys(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
@@ -172,6 +189,7 @@ export class OrganizationsController {
   }
 
   @Post("organizations/:id/api-keys")
+  @RequirePermissions("api-key:manage")
   @HttpCode(HttpStatus.CREATED)
   createApiKey(
     @CurrentUser() user: AuthenticatedUser,
@@ -182,6 +200,7 @@ export class OrganizationsController {
   }
 
   @Patch("organizations/:id/api-keys/:keyId")
+  @RequirePermissions("api-key:manage")
   updateApiKey(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
@@ -192,6 +211,7 @@ export class OrganizationsController {
   }
 
   @Delete("organizations/:id/api-keys/:keyId")
+  @RequirePermissions("api-key:manage")
   @HttpCode(HttpStatus.NO_CONTENT)
   async revokeApiKey(
     @CurrentUser() user: AuthenticatedUser,

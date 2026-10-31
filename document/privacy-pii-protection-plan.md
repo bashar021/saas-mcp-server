@@ -1,6 +1,6 @@
 # PII — Privacy and Sensitive-Data Protection
 
-**Status:** Planned; greenfield. No scanner, policy schema, or redaction behavior is assumed to exist.
+**Status:** In progress (2026-10-31). Versioned tenant policy schema and deterministic allowlist/mask/redact/block projection are wired to tool dispatch; automatic PII scanning, approved classification catalog, complete adversarial tests, and database/deployment verification remain open.
 **Owner:** PII. **Prerequisites:** BACK. **Consumer:** MCPRT. Tenant policy administration depends on TENANT/RBAC; audit integration depends on AUDIT.
 
 **Tenant schema contract:** Tenant policy/rule/allowlist keys, same-tenant parent references, deterministic uniqueness, lifecycle/versioning, indexes and RLS eligibility follow [B20.4](data-isolation-architecture-plan.md#tenant-data-model-contracts--b204-2026-10-31). Classification catalogs are global reference data; tenant overrides remain tenant-owned rows.

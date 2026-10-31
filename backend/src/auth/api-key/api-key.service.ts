@@ -202,6 +202,7 @@ export class ApiKeyService {
       // rather than colliding with an unrelated session.
       sessionId: `${API_KEY_SESSION_ID_PREFIX}${apiKey.id}`,
       email: apiKey.createdBy.email,
+      permissions: apiKey.permissions,
     };
   }
 
