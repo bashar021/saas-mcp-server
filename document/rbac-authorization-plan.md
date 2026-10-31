@@ -2,6 +2,10 @@
 
 ## Execution amendment — 2026-10-26
 
+### Dependency scope revision — 2026-10-31
+
+B22.1 is the stable permission vocabulary/evaluator. B22.2 applies it to authenticated routes that exist today; it does not wait for B20.5's pre-context authentication-table/RLS work. Each future domain uses B22.1 and includes its own resource/tenant checks. Platform operator elevation and pre-context auth database controls remain separate, explicitly scoped gates. See [modules.md](modules.md) for the nonblocking order.
+
 - **Plan ID / stage:** RBAC / C; implementation remains pending unless the baseline below says partial.
 - **Required completed gates:** AUTH, TENANT. Dependencies refer to delivered interfaces in [modules.md](modules.md), not completed future feature catalogues.
 - **Scope owner:** Own permission registry and shared authorization evaluator.
@@ -19,6 +23,14 @@ This amendment and the [execution contract](plan-execution-contract.md) supersed
 > **Depends on**: AUTH, TENANT; authoritative gates are listed above and in [modules.md](modules.md).
 > **Verified baseline**: See [current repository baseline](plan-execution-contract.md#current-repository-baseline). Dependencies described in the target sections below are proposed, except for the explicitly listed existing MCP modules.
 > **Tech stack**: NestJS 11 Guards + Decorators · Prisma 6 · CASL (attribute-based) · Redis (permission cache)
+
+### B22.1 permission contract implementation — 2026-10-31
+
+**B22.1 is complete.** `backend/src/rbac/permissions.ts` defines the canonical application `Permission` vocabulary and OWNER/ADMIN/MEMBER/VIEWER grants. `hasRolePermission`, `rolePermissions`, and `isPermission` are the shared evaluator and validation contract. `PermissionsGuard` rejects a missing principal, rejects unknown API-key scopes, requires every requested permission, and intersects API-key permissions with the user's role grant. Plan entitlements never grant authorization permissions. Tenant/resource ownership remains the responsibility of the owning service/guard, and platform-operator/break-glass elevation is outside B22.1. B22.2 records route guard coverage; the wider plan remains open for platform administration lifecycle, permission expansion and rollout evidence.
+
+### B22.2 guard and platform boundary implementation — 2026-10-31
+
+**B22.2 is complete for the current backend route surface.** A static inventory of 135 controller handlers classified 72 with explicit permission metadata, 44 with route/class-level specialized guards, 11 as authenticated self-service routes using the verified principal, seven as explicitly public bootstrap/health routes, and the MCP handler under the global `AuthGuard` plus tool-level policy. No route was unclassified. The platform controller has a class-level `PlatformAdminGuard`; it excludes API-key sessions and requires an active platform-admin account plus an unrevoked MFA-verified session, so tenant OWNER/ADMIN roles alone do not grant platform access. `hasRolePermission` now returns deny for an unknown role instead of throwing. Live unauthenticated requests to organization and platform endpoints both returned 401. Existing `permissions.guard.spec.ts` covers viewer denial and API-key scope intersection; the full plan remains open for broader tests and platform administration lifecycle work.
 
 ---
 

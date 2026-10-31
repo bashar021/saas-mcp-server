@@ -35,9 +35,26 @@ export const TENANT_SCOPED_MODELS = [
   "Invoice",
   "PaymentMethod",
   "CheckoutSession",
+  "DsarRequest",
+  "FileMetadata",
+  "IpAllowlistEntry",
+  "IpBlocklistEntry",
+  "OnboardingState",
+  "OutboxEvent",
+  "StripeEvent",
+  "WebhookDelivery",
+  "WebhookEndpoint",
 ] as const;
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];
+
+/** Tenant-owned child rows whose scope is inherited through a composite-safe parent relation. */
+export const TENANT_RELATION_SCOPED_MODELS = [
+  "WebhookDeliveryAttempt",
+] as const;
+
+/** Platform audit uses its separate verified platform-admin context, not app.tenant_id. */
+export const PLATFORM_RLS_MODELS = ["PlatformAdminAuditEvent"] as const;
 
 /**
  * Models whose database policy and transaction-scoped query path are both
@@ -63,6 +80,14 @@ export const RLS_ENABLED_MODELS = [
   "Invoice",
   "PaymentMethod",
   "CheckoutSession",
+  "DsarRequest",
+  "FileMetadata",
+  "IpAllowlistEntry",
+  "IpBlocklistEntry",
+  "OnboardingState",
+  "WebhookDelivery",
+  "WebhookEndpoint",
+  "WebhookDeliveryAttempt",
 ] as const;
 
 export type RlsEnabledModel = (typeof RLS_ENABLED_MODELS)[number];

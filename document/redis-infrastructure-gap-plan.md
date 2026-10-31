@@ -3784,3 +3784,7 @@ Phases 8-9 can run in parallel after Phase 7 completes.
 ✅ All integration tests pass with real Redis
 ✅ Failure mode tests verify fail-open/fail-closed behavior
 ```
+
+## B30.1 implementation update — 2026-10-31
+
+**B30.1 is complete for the local backend foundation.** The root `compose.yaml` starts a Redis 7.4 service with AOF persistence, bounded memory and `noeviction`, password authentication, a persistent volume, a health check, and a loopback-only host port (6380 by default). The API container receives an authenticated Redis URL; `REDIS_PASSWORD` can override the local-only development default. The running `mcp-redis-1` service reports healthy, and an authenticated ioredis `PING` returned `PONG`. Production secret injection/TLS and jobs/worker usage remain deployment and later B30.x acceptance gates; they are not claimed complete by B30.1.

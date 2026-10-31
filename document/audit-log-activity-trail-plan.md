@@ -2,6 +2,10 @@
 
 ## Execution amendment — 2026-10-26
 
+### Dependency scope revision — 2026-10-31
+
+B22.3 is the reusable writer/schema contract. B22.4 closes query, immutability and event coverage for the existing identity/organization surface only. Each later domain uses B22.3 and adds its own transaction-coupled audit events in that domain chunk; B22.4 does not wait for future modules or global tenant-query adoption. Depend on B22.4 only where an API actually consumes audit reads/search. See the current acyclic lanes in [modules.md](modules.md).
+
 - **Plan ID / stage:** AUDIT / C; implementation remains pending unless the baseline below says partial.
 - **Required completed gates:** AUTH, TENANT. Dependencies refer to delivered interfaces in [modules.md](modules.md), not completed future feature catalogues.
 - **Scope owner:** Own canonical audit event schema, retention, reads and exports.

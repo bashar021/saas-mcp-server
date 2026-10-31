@@ -96,21 +96,7 @@ export class QuotaService {
         create: { organizationId, quotaKey: key, periodStart },
         update: {},
       });
-      const expired = await tx.quotaReservation.findMany({
-        where: { organizationId, quotaKey: key, periodStart, status: "PENDING", expiresAt: { lte: now } },
-        select: { id: true, amount: true },
-      });
-      const expiredAmount = expired.reduce((sum, item) => sum + item.amount, 0n);
-      if (expired.length) {
-        await tx.quotaReservation.updateMany({
-          where: { id: { in: expired.map((item) => item.id) }, status: "PENDING" },
-          data: { status: "EXPIRED" },
-        });
-        await tx.quotaUsage.update({
-          where: { id: usage.id },
-          data: { reserved: { decrement: expiredAmount } },
-        });
-      }
+      await this.expirePendingReservations(tx, organizationId, now, key);
       const limit = await this.entitlements.quotaLimitInTransaction(tx, organizationId, key);
       const current = await tx.quotaUsage.findUniqueOrThrow({ where: { id: usage.id } });
       const requested = BigInt(amount);
@@ -150,13 +136,14 @@ export class QuotaService {
     const { organizationId } = requireTenantContext();
     const [entitlements, usage] = await Promise.all([
       this.entitlements.resolveCurrent(),
-      withTenantTransaction(this.prisma, (tx) =>
-        tx.quotaUsage.findMany({
+      withTenantTransaction(this.prisma, async (tx) => {
+        await this.expirePendingReservations(tx, organizationId, new Date());
+        return tx.quotaUsage.findMany({
           where: { organizationId, periodStart: { gte: startOfPeriod(new Date(), "month") } },
           select: { quotaKey: true, periodStart: true, used: true, reserved: true },
           orderBy: [{ periodStart: "desc" }, { quotaKey: "asc" }],
-        }),
-      ),
+        });
+      }),
     ]);
     const current = new Map(usage.map((item) => [item.quotaKey, item]));
     return Object.entries(entitlements.quota).map(([key, rawLimit]) => {
@@ -215,5 +202,61 @@ export class QuotaService {
       throw new ConflictException("Quota reservation expired");
     }
     return result;
+  }
+
+  /** Expire stale holds under the same per-quota advisory lock used by reserve/commit/release. */
+  private async expirePendingReservations(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    now: Date,
+    onlyQuotaKey?: string,
+  ): Promise<void> {
+    const groups = await tx.quotaReservation.findMany({
+      where: {
+        organizationId,
+        status: "PENDING",
+        expiresAt: { lte: now },
+        ...(onlyQuotaKey ? { quotaKey: onlyQuotaKey } : {}),
+      },
+      distinct: ["quotaKey", "periodStart"],
+      select: { quotaKey: true, periodStart: true },
+      orderBy: [{ quotaKey: "asc" }, { periodStart: "asc" }],
+    });
+
+    for (const group of groups) {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organizationId}:${group.quotaKey}:${group.periodStart.toISOString()}`}, 0))::text`;
+      const expired = await tx.quotaReservation.findMany({
+        where: {
+          organizationId,
+          quotaKey: group.quotaKey,
+          periodStart: group.periodStart,
+          status: "PENDING",
+          expiresAt: { lte: now },
+        },
+        select: { id: true, amount: true },
+      });
+      if (!expired.length) continue;
+
+      const ids = expired.map((item) => item.id);
+      const changed = await tx.quotaReservation.updateMany({
+        where: { id: { in: ids }, status: "PENDING" },
+        data: { status: "EXPIRED" },
+      });
+      if (changed.count !== expired.length) {
+        throw new Error("Quota reservation expiration changed while locked");
+      }
+      const amount = expired.reduce((sum, item) => sum + item.amount, 0n);
+      const usage = await tx.quotaUsage.updateMany({
+        where: {
+          organizationId,
+          quotaKey: group.quotaKey,
+          periodStart: group.periodStart,
+        },
+        data: { reserved: { decrement: amount } },
+      });
+      if (usage.count !== 1) {
+        throw new Error("Quota usage row is missing for expired reservations");
+      }
+    }
   }
 }
