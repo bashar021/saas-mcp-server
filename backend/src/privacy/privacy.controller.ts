@@ -14,23 +14,26 @@ import { CreatePrivacyPolicyDto } from "./dto/create-privacy-policy.dto";
 import { PrivacyService } from "./privacy.service";
 
 @ApiTags("privacy")
-@Controller("privacy/policies")
+@Controller("privacy")
 @UseGuards(PermissionsGuard)
 @RequirePermissions("privacy:manage")
 export class PrivacyController {
   constructor(private readonly privacy: PrivacyService) {}
 
-  @Get()
+  @Get("policies")
   list() {
     return this.privacy.list();
   }
 
-  @Post()
+  @Get("classifications")
+  classifications() { return this.privacy.classifications(); }
+
+  @Post("policies")
   create(@Body() dto: CreatePrivacyPolicyDto) {
     return this.privacy.createDraft(dto);
   }
 
-  @Post(":id/activate")
+  @Post("policies/:id/activate")
   activate(@Param("id", ParseUUIDPipe) id: string) {
     return this.privacy.activate(id);
   }

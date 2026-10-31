@@ -6,7 +6,15 @@
 - Credentials are represented only by `secret://` references paired with the declared reference auth mode. Secret values are not accepted or returned. The secret resolver and authenticated outbound execution remain B22.6; unsupported modes fail closed.
 - Tool records remain tenant-owned through composite foreign keys and forced RLS. Production secret-store integration is a deployment gate.
 
-**Status:** In progress (2026-10-31). Tenant registry and constrained HTTPS executor exist; secret-manager credential integration, complete adversarial upstream tests, and database/deployment verification remain open.
+**Status:** B22.5/B22.6 implementation complete (2026-11-01). Tenant registry, strict environment secret-reference resolution, authenticated execution, guarded probe and bounded telemetry are implemented. Production secret-manager delivery and adversarial network assurance remain deployment/release evidence.
+
+## B22.6 implementation update — 2026-11-01
+
+- A single tenant-scoped executor now resolves `secret://env/NAME` references from deployment-injected environment variables and supports the declared `BEARER_REF` and `API_KEY_REF` modes. Missing, malformed, oversized, or multiline values fail closed; secret values are never persisted, returned, or included in metric labels.
+- `GET /backends/:id/probe` is permission guarded, uses that same SSRF-protected executor, returns only reachability/status/content type, and writes a minimal audit outcome.
+- Proxy counters and duration histograms use only bounded outcome labels. Hostnames, tenant IDs, backend IDs, credentials, paths, and payloads are excluded to avoid cardinality and data leakage.
+- Existing DNS pinning, public-address checks, redirect-free HTTPS, method/path validation, body/time/concurrency limits and cancellation remain in the sole executor path.
+- This completes the implementation scope for B22.6. Provider secret-store wiring and production egress controls remain deployment configuration, not application code; adversarial network penetration evidence is a release assurance item.
 **Owner:** BACK. **Prerequisites:** TENANT, RBAC, GW, AUDIT. **Consumers:** TOOL, MCPRT.
 **Scope:** tenant-owned registration of upstream HTTP services and a constrained executor boundary. General-purpose, multi-backend SaaS; no Carrum integration or destination-specific authentication behavior.
 

@@ -396,6 +396,59 @@ export class ToolService {
     });
   }
 
+  rollback(toolId: string, targetVersion: number, reason: string) {
+    const { organizationId, userId } = requireTenantContext();
+    return withTenantTransaction(this.prisma, async (tx) => {
+      await this.lockToolLifecycle(tx, organizationId, toolId);
+      const tool = await tx.tool.findFirst({
+        where: { id: toolId, organizationId, status: "DRAFT" },
+        include: {
+          backendService: true,
+          accessPolicies: true,
+          publications: { where: { status: "ACTIVE" }, take: 1 },
+        },
+      });
+      if (!tool) throw new NotFoundException("Tool not found");
+      if (tool.backendService.status !== "ACTIVE") throw new BadRequestException("Disabled backend service cannot be published");
+      const version = await tx.toolVersion.findFirst({
+        where: { organizationId, toolId, version: targetVersion },
+      });
+      if (!version) throw new NotFoundException("Tool version not found");
+      validateSchemaDefinition(version.inputSchema);
+      validateSchemaDefinition(version.outputSchema);
+      validateMapping(version.requestMapping as Record<string, unknown>);
+      validateMapping(version.responseMapping as Record<string, unknown>);
+      if (!tool.accessPolicies.some((policy) => policy.canExecute)) throw new BadRequestException("Tool has no execution permission policy");
+      const privacyPolicy = version.privacyPolicyKey
+        ? await tx.privacyPolicy.findFirst({ where: { organizationId, policyKey: version.privacyPolicyKey, status: "ACTIVE" }, select: { id: true, version: true } })
+        : null;
+      if (version.privacyPolicyKey && !privacyPolicy) throw new BadRequestException("Active privacy policy not found");
+      const active = tool.publications[0];
+      if (active) await tx.toolPublication.update({ where: { id: active.id }, data: { status: "REPLACED" } });
+      const publication = await tx.toolPublication.create({
+        data: {
+          organizationId, toolId, versionId: version.id, publishedByUserId: userId,
+          executionSnapshot: {
+            backendServiceId: tool.backendServiceId,
+            backendBaseUrl: tool.backendService.baseUrl,
+            authMode: tool.backendService.authMode,
+            versionId: version.id,
+            privacyPolicyKey: version.privacyPolicyKey,
+            privacyPolicyId: privacyPolicy?.id ?? null,
+            privacyPolicyVersion: privacyPolicy?.version ?? null,
+          },
+        },
+        select: { id: true, toolId: true, versionId: true, status: true, createdAt: true },
+      });
+      await this.audit.recordInTransaction(tx, {
+        actorId: userId, actorType: "user", eventType: "tool.rolled_back", category: "TOOL", severity: "HIGH",
+        resourceType: "Tool", resourceId: toolId,
+        metadata: { version: targetVersion, reasonCode: reason },
+      });
+      return publication;
+    });
+  }
+
   setAccessPolicy(toolId: string, role: MembershipRole, canExecute: boolean) {
     const { organizationId, userId } = requireTenantContext();
     return withTenantTransaction(this.prisma, async (tx) => {

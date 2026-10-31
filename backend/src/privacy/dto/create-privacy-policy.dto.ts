@@ -6,12 +6,14 @@ import {
   IsEnum,
   IsInt,
   IsOptional,
+  IsIn,
   IsString,
   Length,
   Max,
   Min,
   ValidateNested,
 } from "class-validator";
+import { DATA_CLASSIFICATION_KEYS } from "../classification-catalog";
 
 export class PrivacyRuleDto {
   @IsEnum(PrivacyDirection)
@@ -23,6 +25,7 @@ export class PrivacyRuleDto {
 
   @IsString()
   @Length(1, 80)
+  @IsIn(DATA_CLASSIFICATION_KEYS)
   classification!: string;
 
   @IsEnum(PrivacyAction)

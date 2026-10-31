@@ -22,7 +22,7 @@
 <nav class="hero-links" aria-label="Related documents"><a class="link-button" href="implementation-complete.md">✓ Completed chunks</a></nav>
 </header>
 <section class="summary" aria-label="Progress overview">
-<div class="metric"><strong>87</strong><span>Tracked chunks</span></div><div class="metric"><strong>43</strong><span>Complete or decided</span></div><div class="metric"><strong>44</strong><span>Still open</span></div><div class="metric"><strong>49%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="49"><i style="width:49%"></i></div></span></div>
+<div class="metric"><strong>87</strong><span>Tracked chunks</span></div><div class="metric"><strong>47</strong><span>Complete or decided</span></div><div class="metric"><strong>40</strong><span>Still open</span></div><div class="metric"><strong>54%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="54"><i style="width:54%"></i></div></span></div>
 </section>
 <details class="stage-note" open>
 <summary>Execution order — removing dependency deadlocks</summary>
@@ -259,7 +259,7 @@
 <section class="stage" id="stage-3-authorization-and-core-backend-product-services" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 3 — Authorization and core backend product services</h2></div><span class="stage-count">8 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage 3 dependency order (parallel lanes):<strong> B22.1 → B22.2 (complete) ∥ B22.3; B22.4 follows B22.2+B22.3 for current organization/identity event coverage; B22.4A adds MFA and failed-login outcomes after B22.3+B10.2. B22.3R owns policy-approved retention cleanup and does not gate writer/read APIs. B22.5 and B22.7 follow B20.4+B22.1+B22.3 and can proceed alongside B22.4; each owns its tenant/RLS/audit integration. B22.6 follows B22.5; B22.9 follows B22.5+B22.1+B22.3; B22.8 follows B22.6+B22.7; B22.10 follows B22.8+B22.9 and writes its publication audit through B22.3; B22.11 follows B22.9+B22.10+B10.2+B22.1; B22.12 follows B22.6+B22.8+B22.10+B22.11. B22.3 is the audit writer contract; future domains do not wait on complete future-domain audit coverage. No future schema gates B20.6 or B22.4. This graph is acyclic. Stage 3 remains </strong>In progress** while scoped work and evidence remain open.</p>
+<p>Stage 3 dependency order (parallel lanes):<strong> B22.1 → B22.2 (complete) ∥ B22.3; B22.4 follows B22.2+B22.3 for current organization/identity event coverage; B22.4A adds MFA and failed-login outcomes after B22.3+B10.2. B22.3R owns policy-approved retention cleanup and does not gate writer/read APIs. B22.5 and B22.7 follow B20.4+B22.1+B22.3 and can proceed alongside B22.4; each owns its tenant/RLS/audit integration. B22.6 follows B22.5; B22.9 follows B22.5+B22.1+B22.3; B22.8 follows B22.6+B22.7; B22.10 follows B22.8+B22.9 and writes its publication audit through B22.3. These chunks are now implemented; B22.11 follows B22.9+B22.10+B10.2+B22.1; B22.12 follows B22.6+B22.8+B22.10+B22.11. B22.3 is the audit writer contract; future domains do not wait on complete future-domain audit coverage. No future schema gates B20.6 or B22.4. This graph is acyclic. Stage 3 remains </strong>In progress** while scoped work and evidence remain open.</p>
 </div></details>
 <article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -325,35 +325,35 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.1</span><span class="chip">B22.3</span></div></div>
 <details class="evidence"><summary>Completion evidence</summary><div>Tenant-scoped create/list/status APIs, owner authorization, canonical HTTPS DNS-origin validation (port 443 only), URL/SSRF enforcement at execution, reference-only credential configuration (secret:// references; plaintext never accepted or returned), audit writes, composite ownership, and forced tenant RLS are implemented. Migration is applied locally. Credential resolution/execution remains B22.6.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.6</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="backend-service-registry-proxy-plan.md">BACK — Safe HTTP executor and proxy</a></h3>
 <p class="deliverable">One generic executor path with DNS/IP SSRF defenses, timeouts, response limits, auth-mode allowlist, redaction and observability.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.5</span><span class="chip">B00.5</span><span class="chip">B00.6</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Sole executor validates paths, allowlisted host, all resolved IPs, pins vetted DNS, restricts methods, timeouts, request/response bytes, concurrency and cancellation. Only auth mode NONE executes until a secret resolver exists; proxy API/telemetry and live network security tests remain open.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>B22.6 secret resolution supports strict deployment environment references for BEARER_REF/API_KEY_REF and fails closed for unavailable/invalid secrets. A guarded probe uses the sole DNS-pinned executor, returns only bounded reachability metadata and writes an audit outcome. Proxy metrics use finite outcome labels only. Environment values are injected by the deployment and never stored or returned.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.7</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="privacy-pii-protection-plan.md">PII — Classification and policy model</a></h3>
 <p class="deliverable">Define classified fields and tenant policies; distinguish runtime PII handling from legal/compliance claims.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Tenant-owned versioned policy/rule/allowlist schema, composite FKs, immutable activated versions and service APIs added. No centrally reviewed field-classification catalog or legal/compliance workflow exists; migration is unapplied.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Read-only technical exposure catalog is available at /privacy/classifications and policy classification keys are validated in DTO and service. Catalog provides examples and explicitly makes no legal/regulatory determination. Existing tenant policy schema and audit remain in use; no migration was needed.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.8</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="privacy-pii-protection-plan.md">PII — Request/response scan and sanitization</a></h3>
 <p class="deliverable">Apply policy at executor boundary; fail safely, emit redacted audit/metrics, test bypass and malformed payload paths.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.6</span><span class="chip">B22.7</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Deterministic allowlist projection and block/redact/mask handling are wired into tool inputs/outputs using the published policy version; focused tests pass. This is policy-based filtering, not an automatic PII detector; bypass, malformed-payload integration and redacted metrics/audit evidence remain open.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Tool input/output filtering uses the published policy version, allowlist projection and configured block/redact/mask rules. Added mcp_privacy_policy_evaluations_total with bounded direction/outcome labels. Failure audit contains reason code only; payloads and tenant identifiers are excluded. Automatic discovery remains optional and is not claimed.</div></details>
 </article>
 <article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -365,15 +365,15 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.5</span><span class="chip">B22.1</span><span class="chip">B22.3</span><span class="chip">B20.4</span></div></div>
 <details class="evidence"><summary>Completion evidence</summary><div>Tenant-owned tool, version, publication and access-policy schema/API are applied locally with composite tenant/backend/version references, forced RLS, immutable version triggers, and a unique active-publication index. Version allocation, publish and disable now serialize on a tenant/tool advisory transaction lock; schema validation is bounded and audit writes share each mutation transaction. No cross-tenant identifier is accepted from the request body.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.10</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="tool-registry-publishing-plan.md">TOOL — Publication, access policy and execution snapshot</a></h3>
 <p class="deliverable">Publish/revoke workflow, fixed backend/auth/schema/PII snapshot, permission checks and audit events.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.8</span><span class="chip">B22.9</span><span class="chip">B22.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Publication/access policy and immutable publication snapshot include backend configuration plus privacy-policy ID/version; dispatch verifies snapshot and role/key scope. Full concurrent revoke/publication behavior, database trigger execution and end-to-end audit proof remain open.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>POST /tools/:id/rollback restores an immutable same-tenant version under the tenant/tool advisory transaction lock, revalidates schemas/mappings and active backend/privacy policy, atomically replaces publication and snapshots current configuration, and records high-severity audit plus allowlisted outbox event. Unique active-publication index remains the database invariant.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">

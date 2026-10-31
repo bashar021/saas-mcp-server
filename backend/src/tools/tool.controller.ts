@@ -13,6 +13,7 @@ import { RequirePermissions } from "../rbac/require-permissions.decorator";
 import { CreateToolDto } from "./dto/create-tool.dto";
 import { CreateToolVersionDto } from "./dto/create-tool-version.dto";
 import { DisableToolDto } from "./dto/disable-tool.dto";
+import { RollbackToolDto } from "./dto/rollback-tool.dto";
 import { ToolAccessPolicyDto } from "./dto/tool-access-policy.dto";
 import { ToolService } from "./tool.service";
 
@@ -59,6 +60,12 @@ export class ToolController {
   @RequirePermissions("tool:publish")
   disable(@Param("id", ParseUUIDPipe) id: string, @Body() dto: DisableToolDto) {
     return this.tools.disable(id, dto.reason);
+  }
+
+  @Post(":id/rollback")
+  @RequirePermissions("tool:publish")
+  rollback(@Param("id", ParseUUIDPipe) id: string, @Body() dto: RollbackToolDto) {
+    return this.tools.rollback(id, dto.version, dto.reason);
   }
 
   @Post(":id/access-policy")

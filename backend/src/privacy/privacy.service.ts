@@ -11,14 +11,27 @@ import { AuditService } from "../audit/audit.service";
 import { applyPrivacyPolicy, parsePrivacyPath } from "./privacy-path";
 import type { CreatePrivacyPolicyDto } from "./dto/create-privacy-policy.dto";
 import { QuotaService } from "../quotas/quota.service";
+import { DATA_CLASSIFICATION_CATALOG, isDataClassification } from "./classification-catalog";
+import { MetricsService } from "../observability/metrics/metrics.service";
 
 @Injectable()
 export class PrivacyService {
+  private readonly evaluations;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    metrics: MetricsService,
     @Optional() private readonly quotas?: QuotaService,
-  ) {}
+  ) {
+    this.evaluations = metrics.createCounter({
+      name: "mcp_privacy_policy_evaluations_total",
+      help: "Privacy policy outcomes by direction and bounded result.",
+      labelNames: ["direction", "outcome"],
+    });
+  }
+
+  classifications() { return DATA_CLASSIFICATION_CATALOG; }
 
   list() {
     const { organizationId } = requireTenantContext();
@@ -46,6 +59,9 @@ export class PrivacyService {
       throw new BadRequestException("Policy key is invalid");
     }
     for (const rule of input.rules) parsePrivacyPath(rule.dataPath);
+    if (input.rules.some((rule) => !isDataClassification(rule.classification))) {
+      throw new BadRequestException("Privacy rule classification is unsupported");
+    }
     for (const field of input.allowedFields) parsePrivacyPath(field.dataPath);
 
     return withTenantTransaction(this.prisma, async (tx) => {
@@ -80,7 +96,7 @@ export class PrivacyService {
             policyId: policy.id,
             direction: rule.direction,
             dataPath: rule.dataPath,
-            classification: rule.classification.trim().toLowerCase(),
+            classification: rule.classification.trim().toUpperCase(),
             action: rule.action,
             priority: rule.priority ?? 100,
           })),
@@ -164,7 +180,7 @@ export class PrivacyService {
       }),
     );
     if (!policy) throw new NotFoundException("Active privacy policy not found");
-    return applyPrivacyPolicy(
+    return this.evaluate(
       payload,
       direction,
       policy.allowedFields
@@ -189,7 +205,7 @@ export class PrivacyService {
     if (!policy) {
       throw new NotFoundException("Published privacy policy version not found");
     }
-    return applyPrivacyPolicy(
+    return this.evaluate(
       payload,
       direction,
       policy.allowedFields
@@ -197,5 +213,21 @@ export class PrivacyService {
         .map((field) => field.dataPath),
       policy.rules,
     );
+  }
+
+  private evaluate(
+    payload: unknown,
+    direction: "INPUT" | "OUTPUT",
+    allowedFields: string[],
+    rules: Parameters<typeof applyPrivacyPolicy>[3],
+  ) {
+    try {
+      const result = applyPrivacyPolicy(payload, direction, allowedFields, rules);
+      this.evaluations.inc({ direction: direction.toLowerCase(), outcome: "allowed" });
+      return result;
+    } catch (error) {
+      this.evaluations.inc({ direction: direction.toLowerCase(), outcome: "blocked" });
+      throw error;
+    }
   }
 }

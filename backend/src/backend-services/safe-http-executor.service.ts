@@ -11,6 +11,9 @@ import { request as httpsRequest, Agent } from "node:https";
 import { PrismaService } from "../database/prisma.service";
 import { withTenantTransaction } from "../database/with-tenant-transaction";
 import { requireTenantContext } from "../database/tenant-context.store";
+import { BackendCredentialResolverService } from "./backend-credential-resolver.service";
+import { MetricsService } from "../observability/metrics/metrics.service";
+import type { Counter, Histogram } from "prom-client";
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 
@@ -102,7 +105,26 @@ export class SafeHttpExecutorService {
   private activeRequests = 0;
   private readonly maxActiveRequests = 50;
 
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly executions: Counter;
+  private readonly duration: Histogram;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly credentials: BackendCredentialResolverService,
+    metrics: MetricsService,
+  ) {
+    this.executions = metrics.createCounter({
+      name: "mcp_backend_proxy_executions_total",
+      help: "Backend proxy executions by bounded outcome.",
+      labelNames: ["outcome"],
+    });
+    this.duration = metrics.createHistogram({
+      name: "mcp_backend_proxy_execution_duration_seconds",
+      help: "Backend proxy execution duration by bounded outcome.",
+      labelNames: ["outcome"],
+      buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
+    });
+  }
 
   async execute(
     backendId: string,
@@ -111,16 +133,24 @@ export class SafeHttpExecutorService {
     body?: string | Buffer,
     signal?: AbortSignal,
   ): Promise<{ status: number; contentType: string | null; body: Buffer }> {
+    const started = Date.now();
+    let outcome = "failure";
     if (this.activeRequests >= this.maxActiveRequests) {
+      this.executions.inc({ outcome: "blocked" });
+      this.duration.observe({ outcome: "blocked" }, (Date.now() - started) / 1000);
       throw new ServiceUnavailableException(
         "Backend execution capacity is full",
       );
     }
     this.activeRequests += 1;
     try {
-      return await this.executeWithSlot(backendId, method, path, body, signal);
+      const result = await this.executeWithSlot(backendId, method, path, body, signal);
+      outcome = "success";
+      return result;
     } finally {
       this.activeRequests -= 1;
+      this.executions.inc({ outcome });
+      this.duration.observe({ outcome }, (Date.now() - started) / 1000);
     }
   }
 
@@ -139,6 +169,7 @@ export class SafeHttpExecutorService {
           baseUrl: true,
           allowedHosts: true,
           authMode: true,
+          credentialRef: true,
           status: true,
           timeoutMs: true,
           maxRequestBytes: true,
@@ -150,11 +181,9 @@ export class SafeHttpExecutorService {
     if (backend.status !== "ACTIVE") {
       throw new ServiceUnavailableException("Backend service is disabled");
     }
-    if (backend.authMode !== "NONE") {
-      throw new ServiceUnavailableException(
-        "This deployment has no configured backend secret resolver",
-      );
-    }
+    const credential = backend.authMode === "NONE"
+      ? undefined
+      : this.credentials.resolve(backend.credentialRef ?? "");
     if (!METHODS.has(method))
       throw new BadRequestException("HTTP method is not allowed");
 
@@ -210,12 +239,15 @@ export class SafeHttpExecutorService {
           {
             method,
             agent,
-            headers: requestBody
-              ? {
+            headers: {
+              ...(requestBody ? {
                   "content-type": "application/json",
                   "content-length": requestBody.byteLength,
-                }
-              : undefined,
+                } : {}),
+              ...(credential ? (backend.authMode === "BEARER_REF"
+                ? { authorization: `Bearer ${credential}` }
+                : { "x-api-key": credential }) : {}),
+            },
           },
           (response) => {
             const chunks: Buffer[] = [];
