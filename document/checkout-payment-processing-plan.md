@@ -2373,3 +2373,7 @@ VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...    # Stripe publishable key (safe for fr
 > **Dependencies**: This module consumes the catalog from Module 1 (products, prices, coupons, Stripe sync) and the subscription lifecycle from Module 2 (subscription creation, upgrade, payment methods). It provides the checkout UI and payment collection mechanism that makes the subscription active. Without this module, there is no way to collect payment.
 
 > **Next Module**: Billing Module 4 — Webhook & Event Processing Engine (receives Stripe webhooks: checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated, and routes them to the appropriate services defined in Modules 2 and 3).
+
+## Backend execution update — 2026-10-31
+
+**Implementation status: In progress (B50.3).** Added owner-only hosted Stripe Checkout for active recurring non-Enterprise prices, provider-side product/price/customer creation, same-tenant idempotency keys, a partial unique open-checkout guard, plan changes using provider proration, cancel/resume, payment-method default/detach, and Stripe Billing Portal sessions. Checkout return URLs come only from configured `BILLING_APP_URL`; redirects never update local subscription access. Verified subscription webhooks own the entitlement handoff. Billing is off by default; production needs live Stripe secrets, HTTPS return URL, migrations and a live payment/webhook rehearsal. Coupon, tax, checkout trial edge cases and all frontend work remain outside the implemented backend slice.

@@ -286,9 +286,16 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private markDead(id: string, reason: string): Promise<unknown> {
-    return this.prisma.outboxEvent.updateMany({
-      where: { id, status: { not: "COMPLETE" } },
-      data: { status: "DEAD", lastErrorCode: reason },
+    return this.prisma.$transaction(async (tx) => {
+      const event = await tx.outboxEvent.findUnique({ where: { id } });
+      if (!event || event.status === "COMPLETE") return;
+      await tx.outboxEvent.update({ where: { id }, data: { status: "DEAD", lastErrorCode: reason } });
+      if (event.eventType === "billing.stripe.event") {
+        const payload = event.payload as { stripeEventId?: unknown };
+        if (typeof payload.stripeEventId === "string") {
+          await tx.stripeEvent.updateMany({ where: { id: payload.stripeEventId }, data: { status: "DEAD", lastErrorCode: reason } });
+        }
+      }
     });
   }
 }

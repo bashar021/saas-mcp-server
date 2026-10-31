@@ -2230,3 +2230,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...     # Stripe webhook signing secret
 ---
 
 > **This module completes the Billing & Subscription system.** With Modules 1–4, the full billing lifecycle is operational: products and prices (Module 1) → subscription management (Module 2) → payment collection (Module 3) → async event processing (Module 4). The system can now charge customers, handle payment failures, manage trials, and keep our database in sync with Stripe — all driven by webhooks processed through this module.
+
+## Backend execution update — 2026-10-31
+
+**Implementation status: In progress (B50.4).** Added a dedicated 1 MB raw-body parser for the Stripe endpoint, signed timestamp/HMAC-SHA256 verification with constant-time comparison and a five-minute replay window, unique durable event receipts, transactional outbox enqueue, worker-based retries and dead-letter status propagation. Implemented subscription, checkout, invoice, payment-method and customer event handlers; unknown signed events are retained and acknowledged without granting entitlements. Stripe credentials are required only when `BILLING_ENABLED=true`, which also requires jobs/Redis. `prisma validate`, Prisma Client generation and typecheck pass. Live endpoint/signature proof, replay/admin APIs, external reconciliation, metrics, retention policy and provider delivery evidence remain open. Frontend excluded.

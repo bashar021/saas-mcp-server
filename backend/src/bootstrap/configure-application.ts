@@ -43,7 +43,20 @@ export function configureApplication(
       },
     }),
   );
-  app.use(json({ limit: environment.REQUEST_BODY_LIMIT }));
+  app.use("/api/v1/billing/webhooks/stripe", json({
+    limit: "1mb",
+    verify: (request, _response, body) => {
+      (request as typeof request & { rawBody?: Buffer }).rawBody = Buffer.from(body);
+    },
+  }));
+  app.use(json({
+    limit: environment.REQUEST_BODY_LIMIT,
+    verify: (request, _response, body) => {
+      if ((request as typeof request & { originalUrl?: string }).originalUrl?.includes("/billing/webhooks/stripe")) {
+        (request as typeof request & { rawBody?: Buffer }).rawBody = Buffer.from(body);
+      }
+    },
+  }));
   app.use(
     urlencoded({ extended: true, limit: environment.REQUEST_BODY_LIMIT }),
   );

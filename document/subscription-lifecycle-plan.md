@@ -2388,3 +2388,7 @@ New npm dependencies: **0** (all already installed from prior modules).
 > **Dependencies**: This module consumes the catalog from Module 1 (products, prices, Stripe sync, customer creation) and the org lifecycle from MT Module 4 (suspension on payment failure). It provides the subscription state that drives OrgPlan changes, which in turn drive all feature flags and quotas from MT Module 5.
 
 > **Next Module**: Billing Module 3 — Checkout & Payment Processing Integration (Stripe Checkout Sessions, payment collection, upgrade/downgrade checkout flows, Stripe Elements for card input).
+
+## Backend execution update — 2026-10-31
+
+**Implementation status: In progress (B50.1/B50.2).** Added tenant-scoped subscription, invoice, billing-customer, provider-customer lookup, and payment-method persistence; owner-only current-subscription, invoice, plan-change, cancel/resume, payment-method, and billing portal operations; Stripe subscription and invoice event reconciliation; subscription status ordering; organization plan handoff; a bounded hourly provider reconciliation pass; and audit records. Billing is disabled by default and requires explicit Stripe API/webhook secrets plus durable jobs. `prisma validate`, Prisma Client generation and backend typecheck pass. Migration application, live event replay/idempotency evidence, dunning emails/grace enforcement, platform-operator APIs, and production recovery evidence remain open. This update covers backend work only; frontend billing screens are excluded.

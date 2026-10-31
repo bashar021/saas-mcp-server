@@ -18,6 +18,7 @@ import { EmailModule } from "./email/email.module";
 import { TenantProvisioningModule } from "./organizations/tenant-provisioning.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { QuotasModule } from "./quotas/quotas.module";
+import { BillingModule } from "./billing/billing.module";
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { QuotasModule } from "./quotas/quotas.module";
     TenantProvisioningModule,
     CatalogModule,
     QuotasModule,
+    BillingModule,
   ],
 })
 export class AppModule {}

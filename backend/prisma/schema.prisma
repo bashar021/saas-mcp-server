@@ -156,6 +156,44 @@ enum QuotaReservationStatus {
   EXPIRED
 }
 
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  UNPAID
+  CANCELED
+  PAUSED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum CheckoutSessionStatus {
+  OPEN
+  COMPLETE
+  EXPIRED
+}
+
+enum CheckoutSessionType {
+  NEW_SUBSCRIPTION
+  PLAN_CHANGE
+  ADD_PAYMENT_METHOD
+  BILLING_PORTAL
+}
+
+enum StripeEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  DEAD
+  SKIPPED
+}
+
 model User {
   id                  String              @id @default(uuid()) @db.Uuid
   email               String              @unique
@@ -187,6 +225,7 @@ model User {
   recoveryCodes       RecoveryCode[]
   mfaChallenges       MfaChallenge[]
   webauthnChallenges  WebauthnChallenge[]
+  checkoutSessions    CheckoutSession[]
 
   @@index([status])
   @@index([verificationExpiry])
@@ -219,6 +258,12 @@ model Organization {
   entitlementOverrides TenantEntitlementOverride[]
   quotaUsage       QuotaUsage[]
   quotaReservations QuotaReservation[]
+  billingCustomer BillingCustomer?
+  billingCustomerIndex BillingCustomerIndex[]
+  subscriptions Subscription[]
+  invoices Invoice[]
+  paymentMethods PaymentMethod[]
+  checkoutSessions CheckoutSession[]
 
   @@index([status])
   @@index([plan])
@@ -241,6 +286,8 @@ model BillingProduct {
   updatedAt   DateTime            @updatedAt @map("updated_at")
   prices      BillingPrice[]
   entitlements ProductEntitlement[]
+  providerProductId String?          @unique @map("provider_product_id")
+  subscriptions Subscription[]
 
   @@index([active, displayOrder])
   @@map("billing_products")
@@ -261,6 +308,9 @@ model BillingPrice {
   createdAt     DateTime        @default(now()) @map("created_at")
   updatedAt     DateTime        @updatedAt @map("updated_at")
   product       BillingProduct  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  providerPriceId String?        @unique @map("provider_price_id")
+  subscriptions Subscription[]
+  checkoutSessions CheckoutSession[]
 
   @@unique([productId, currency, interval, version])
   @@index([productId, status])
@@ -334,6 +384,165 @@ model QuotaReservation {
   @@index([organizationId, quotaKey, periodStart, status])
   @@index([status, expiresAt])
   @@map("quota_reservations")
+}
+
+model BillingCustomer {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @unique @map("organization_id") @db.Uuid
+  providerCustomerId String       @unique @map("provider_customer_id")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@map("billing_customers")
+}
+
+/// Opaque provider-ID lookup used by signed webhook processing before a tenant
+/// transaction has been opened. It contains no customer profile data.
+model BillingCustomerIndex {
+  providerCustomerId String   @id @map("provider_customer_id")
+  organizationId     String   @map("organization_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at")
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@map("billing_customer_index")
+}
+
+/// Opaque subscription IDs enable bounded provider reconciliation without
+/// scanning across tenant RLS boundaries.
+model BillingSubscriptionIndex {
+  providerSubscriptionId String   @id @map("provider_subscription_id")
+  organizationId         String   @map("organization_id") @db.Uuid
+  active                 Boolean  @default(true)
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  @@index([active, updatedAt])
+  @@index([organizationId])
+  @@map("billing_subscription_index")
+}
+
+model Subscription {
+  id                      String             @id @default(uuid()) @db.Uuid
+  organizationId          String             @map("organization_id") @db.Uuid
+  providerSubscriptionId  String             @unique @map("provider_subscription_id")
+  providerCustomerId      String             @map("provider_customer_id")
+  status                  SubscriptionStatus
+  priceId                 String             @map("price_id") @db.Uuid
+  productId               String             @map("product_id") @db.Uuid
+  currentPeriodStart      DateTime           @map("current_period_start")
+  currentPeriodEnd        DateTime           @map("current_period_end")
+  trialStart              DateTime?          @map("trial_start")
+  trialEnd                DateTime?          @map("trial_end")
+  cancelAtPeriodEnd       Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt              DateTime?          @map("canceled_at")
+  endedAt                 DateTime?          @map("ended_at")
+  providerEventCreatedAt  DateTime?          @map("provider_event_created_at")
+  metadata                Json               @default("{}") @db.JsonB
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @updatedAt @map("updated_at")
+  organization            Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  price                   BillingPrice       @relation(fields: [priceId], references: [id], onDelete: Restrict)
+  product                 BillingProduct     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  invoices                Invoice[]
+
+  @@index([organizationId, status])
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model Invoice {
+  id                    String        @id @default(uuid()) @db.Uuid
+  subscriptionId        String?       @map("subscription_id") @db.Uuid
+  organizationId        String        @map("organization_id") @db.Uuid
+  providerInvoiceId     String        @unique @map("provider_invoice_id")
+  providerSubscriptionId String?      @map("provider_subscription_id")
+  number                String?
+  status                InvoiceStatus
+  currency              String        @default("usd") @db.VarChar(3)
+  subtotal              Int
+  tax                   Int           @default(0)
+  total                 Int
+  amountPaid            Int           @default(0) @map("amount_paid")
+  amountDue             Int           @default(0) @map("amount_due")
+  periodStart           DateTime      @map("period_start")
+  periodEnd             DateTime      @map("period_end")
+  dueDate               DateTime?     @map("due_date")
+  paidAt                DateTime?     @map("paid_at")
+  hostedInvoiceUrl      String?       @map("hosted_invoice_url")
+  invoicePdf            String?       @map("invoice_pdf")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+  organization          Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  subscription          Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, status])
+  @@map("billing_invoices")
+}
+
+model PaymentMethod {
+  id                     String       @id @default(uuid()) @db.Uuid
+  organizationId         String       @map("organization_id") @db.Uuid
+  providerPaymentMethodId String      @unique @map("provider_payment_method_id")
+  type                   String
+  isDefault              Boolean      @default(false) @map("is_default")
+  cardBrand              String?      @map("card_brand")
+  cardLast4              String?      @map("card_last4")
+  cardExpMonth           Int?         @map("card_exp_month")
+  cardExpYear            Int?         @map("card_exp_year")
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, isDefault])
+  @@map("billing_payment_methods")
+}
+
+model CheckoutSession {
+  id                       String                @id @default(uuid()) @db.Uuid
+  organizationId           String                @map("organization_id") @db.Uuid
+  userId                   String                @map("user_id") @db.Uuid
+  providerCheckoutSessionId String?               @unique @map("provider_checkout_session_id")
+  idempotencyKey           String                @map("idempotency_key")
+  type                     CheckoutSessionType
+  status                   CheckoutSessionStatus @default(OPEN)
+  priceId                  String?               @map("price_id") @db.Uuid
+  successUrl               String                @map("success_url")
+  cancelUrl                String                @map("cancel_url")
+  providerUrl              String?               @map("provider_url")
+  expiresAt                DateTime              @map("expires_at")
+  completedAt              DateTime?             @map("completed_at")
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
+  organization             Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user                     User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  price                    BillingPrice?         @relation(fields: [priceId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, expiresAt])
+  @@map("checkout_sessions")
+}
+
+model StripeEvent {
+  id                    String           @id @default(uuid()) @db.Uuid
+  providerEventId       String           @unique @map("provider_event_id")
+  eventType             String           @map("event_type")
+  apiVersion            String?          @map("api_version")
+  status                StripeEventStatus @default(RECEIVED)
+  payload               Json             @db.JsonB
+  organizationId        String?          @map("organization_id") @db.Uuid
+  lastErrorCode         String?          @map("last_error_code")
+  retryCount            Int              @default(0) @map("retry_count")
+  providerCreatedAt     DateTime         @map("provider_created_at")
+  processedAt           DateTime?        @map("processed_at")
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  @@index([eventType, status])
+  @@index([organizationId, createdAt])
+  @@index([status, createdAt])
+  @@map("stripe_events")
 }
 
 model BackendService {
