@@ -4,6 +4,10 @@
 **Repository audited:** `/Users/basharalam/Desktop/my-apps/project-sandy2.0/mcp`  
 **Original audit scope:** 35 detailed plans plus modules.md; this revision adds two planning documents.
 
+## Dependency review update — 2026-10-31
+
+The assessment below is historical. The current plan order is maintained in [modules.md](modules.md), the live chunk graph is in [implementation-status.html](implementation-status.html), and dependency semantics are in [plan-execution-contract.md](plan-execution-contract.md). The 2026-10-31 review found no cycles or unresolved chunk references across 85 tracked open/completed chunks. It corrected an implicit gate loop where B20.6 and B22.4 waited on future domain services that depended on those broad chunks, and removed stage-order inversions that made lifecycle/export/settings wait on unrelated provider acceptance. New tenant/domain chunks now own their own transaction, policy, authorization and audit integration. Historical findings below are not current execution instructions.
+
 ## Scope decision — Fresh-start reset (2026-10-26)
 
 On 2026-10-26 the project team decided to start from an empty filesystem. `src/`, `prisma/`, `dist/`, `node_modules/`, `package.json`, `package-lock.json`, `Dockerfile`, `compose.yaml`, `monitoring/`, `tsconfig*`, `nest-cli.json`, `eslint.config.mjs`, `.env`, `.env.example`, and the legacy design docs (`phase_1_mcp_foundation_detailed_design.md`, `conponents.md`, `implementation-order.md`) were removed under `mcp/`. The former `mcp-runtime-hardening-plan.md` — a backlog against runtime code that no longer exists — was removed from `document/` for the same reason. The surviving artefacts are the plans in `document/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `.gitignore`.

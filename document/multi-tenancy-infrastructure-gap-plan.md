@@ -2,6 +2,10 @@
 
 ## Execution amendment — 2026-10-26
 
+### Dependency scope revision — 2026-10-31
+
+B20.5 is the prerequisite only for RLS or query-path changes to pre-context auth reads (refresh-token hash, API-key hash, MFA challenge). B20.6 is limited to existing authenticated tenant queries. It does not wait for future BACK/TOOL/PII/AUDIT schemas. Every future domain implements its tenant transaction path in the same slice as its schema. B20.7 is the late MCP/worker propagation integration and does not gate schema or service development. Use the current dependency lanes in [modules.md](modules.md) and chunk statuses in [implementation-status.html](implementation-status.html); the 2026-10-26 reset note below is historical.
+
 - **Plan ID / stage:** TENANT / C; implementation remains pending unless the baseline below says partial.
 - **Required completed gates:** AUTH, DB. Dependencies refer to delivered interfaces in [modules.md](modules.md), not completed future feature catalogues.
 - **Scope owner:** Own organizationId migration, context propagation, transaction-scoped RLS wiring and the tenant model registry.

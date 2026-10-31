@@ -2,6 +2,10 @@
 
 ## Execution amendment — 2026-10-26
 
+### Dependency scope revision — 2026-10-31
+
+Lifecycle code depends on the durable outbox/worker contract (B30.3), tenant ownership contract (B20.4), current permission evaluator/route boundary (B22.1/B22.2), audit writer (B22.3), catalogue/quota inputs as used, and the generic email transport only for notifications. Auth-specific email integration (B30.6/B13.3), global B20.6 completion, and all future-domain audit coverage are not prerequisites for the lifecycle state machine. The lifecycle slice owns tenant transaction, authorization, audit and model-policy checks for its own rows. See [modules.md](modules.md).
+
 - **Plan ID / stage:** LIFE / E; implementation remains pending unless the baseline below says partial.
 - **Required completed gates:** TENANT, RBAC, JOBS, EMAIL, QUOTA. Dependencies refer to delivered interfaces in [modules.md](modules.md), not completed future feature catalogues.
 - **Scope owner:** Own org lifecycle, invitations, transfer and offboarding workflows.

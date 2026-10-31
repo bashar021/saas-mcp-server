@@ -51,11 +51,11 @@ export function hasRolePermission(
   role: MembershipRole,
   permission: Permission,
 ): boolean {
-  return ROLE_PERMISSIONS[role].has(permission);
+  return ROLE_PERMISSIONS[role]?.has(permission) ?? false;
 }
 
 export function rolePermissions(role: MembershipRole): readonly Permission[] {
-  return [...ROLE_PERMISSIONS[role]];
+  return [...(ROLE_PERMISSIONS[role] ?? [])];
 }
 
 export function isPermission(value: string): value is Permission {

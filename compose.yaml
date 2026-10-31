@@ -29,6 +29,8 @@ services:
       POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?Set a local PostgreSQL exporter password in backend/.env}
       DATABASE_MIGRATION_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public
       DATABASE_URL: postgresql://${APP_DATABASE_USER}:${APP_DATABASE_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD:-local-dev-redis-password-change-me}@redis:6379/0
+      JOBS_ENABLED: ${JOBS_ENABLED:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       REQUEST_BODY_LIMIT: ${REQUEST_BODY_LIMIT:-100kb}
       REQUEST_TIMEOUT_MS: ${REQUEST_TIMEOUT_MS:-30000}
@@ -83,6 +85,9 @@ services:
     ports:
       - "127.0.0.1:4100:4100"
       - "127.0.0.1:${POSTGRES_PORT:-4008}:5432"
+    depends_on:
+      redis:
+        condition: service_healthy
     volumes:
       - mcp_postgres_data:/var/lib/postgresql/data
       - mcp_postgres_backups:/var/lib/postgresql/backups
@@ -93,6 +98,37 @@ services:
       timeout: 3s
       retries: 6
       start_period: 20s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-local-dev-redis-password-change-me}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - "60"
+      - "1000"
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - noeviction
+      - --requirepass
+      - ${REDIS_PASSWORD:-local-dev-redis-password-change-me}
+    volumes:
+      - mcp_redis_data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
   # observability-stack-plan.md section 26. Monitoring services are additive to the
   # single mcp container — none of them touch its Postgres+API architecture.
@@ -186,3 +222,4 @@ volumes:
   mcp_loki_data:
   mcp_tempo_data:
   mcp_grafana_data:
+  mcp_redis_data:

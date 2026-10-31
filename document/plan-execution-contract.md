@@ -1,14 +1,31 @@
 # Plan execution contract
 
-Status: fresh-start reset applied; implementation pending. Revision: 2026-10-26.
+Status: active. Revision: 2026-10-31.
+
+## Current repository and execution authority — 2026-10-31
+
+The backend, Prisma schema/migrations, Compose deployment, CI workflows and frontend now exist. The 2026-10-26 fresh-start description below is historical and does not describe the current checkout. Runtime evidence and open work are recorded in [implementation-status.html](implementation-status.html); completed chunks are recorded in [implementation-complete.md](implementation-complete.md). This contract defines shared implementation rules; [modules.md](modules.md) defines plan ownership and the acyclic delivery lanes.
+
+### Dependency rules to prevent deadlocks
+
+1. A prerequisite is a delivered **contract or interface** required by the dependent slice. It does not mean every feature or every chunk in the upstream plan/stage is complete.
+2. Avoid umbrella prerequisites such as “all tenant services,” “all audit coverage,” or “all RLS adoption.” Scope foundation chunks to currently existing models and interfaces. Each new domain chunk must deliver its own tenant transaction, model policy/RLS decision, shared permission checks, audit events and migration/rollback evidence.
+3. Consumers may implement against a stable contract while provider live credentials, hosted deployment, load tests or production evidence remain open. Mark those as release/readiness gates; they do not block unrelated local feature code.
+4. Split cross-stage integration into a late acceptance slice. It must not be a prerequisite for the foundation or product features that provide its inputs.
+5. A deferred/blocked chunk cannot be a global stage gate unless its capability is required by the stage's stated release target. Record the exact consumer and decision that reopens it.
+6. Before adding a dependency, verify that the prerequisite does not itself require the dependent chunk or a later consumer. If both need each other, extract a small shared contract/interface first and let each chunk implement its side independently.
+
+### Scope correction for tenant, authorization and audit gates — 2026-10-31
+
+The earlier broad B20.6 “all tenant services” gate formed an implicit wait loop: future BACK/TOOL/PII/AUDIT services were listed as work required to finish B20.6, while those services depended on B20.6 and full audit/RLS completion. The revised boundary is: B20.5 gates only pre-context authentication tables; B20.6 covers existing authenticated tenant queries; B21 policies and B20.9 rehearsals cover only currently approved models and repeat for each newly added model. B22.3 is the shared audit writer contract. B22.4 closes existing identity/organization audit coverage and audit reads; each future domain emits its own audit events using B22.3 and does not wait for global coverage. B20.7 remains late MCP/worker integration.
 
 ## Precedence and ownership
 
 The execution amendment at the top of each plan and this contract take precedence over conflicting examples below it. modules.md is the dependency index. Existing source and migrations describe what is implemented. This contract changes planning only; it does not claim that implementation defects are fixed.
 
-## Current repository baseline (fresh-start reset, 2026-10-26)
+## Historical reset note (2026-10-26; superseded)
 
-Present under `mcp/`: planning documents in `document/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `.gitignore`. Nothing else.
+This section records the repository state immediately after the 2026-10-26 reset. It is retained as history only; the current repository authority is the section above.
 
 Absent: `src/`, `prisma/schema.prisma`, migrations, `package.json`, lockfile, `node_modules/`, `dist/`, `Dockerfile`, `compose.yaml`, `monitoring/`, `tsconfig*`, `nest-cli.json`, `eslint.config.mjs`, `.env`, `.env.example`. There is no NestJS application, no data model, no Docker image, no container stack, no Prometheus/Grafana/Loki config, no environment template. There is no runtime to harden, no legacy data to migrate, no stub guard to upgrade, no 9-model registry schema to extend. The project is a greenfield build.
 

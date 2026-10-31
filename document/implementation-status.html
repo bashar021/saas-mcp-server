@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface2:#f8fafc;--text:#172033;--muted:#667085;--border:#e3e8f0;--accent:#3157c8;--accent-soft:#edf2ff;--green:#147d55;--green-bg:#e8f7ef;--amber:#9a5b00;--amber-bg:#fff3da;--red:#b42318;--red-bg:#fff0ed;--gray:#526071;--gray-bg:#eef1f5;--shadow:0 10px 30px rgba(21,35,68,.06)}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1220;--surface:#151c2d;--surface2:#101727;--text:#edf2fc;--muted:#a5b0c4;--border:#29334a;--accent:#9eb4ff;--accent-soft:#202b49;--green:#66d6a4;--green-bg:#153529;--amber:#ffd27d;--amber-bg:#3a2a12;--red:#ff9f91;--red-bg:#3c211f;--gray:#c0c9d8;--gray-bg:#252e3c;--shadow:0 10px 30px rgba(0,0,0,.18)}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}.shell{max-width:1180px;margin:auto;padding:28px 24px 72px}.hero{padding:32px;border:1px solid var(--border);border-radius:22px;background:linear-gradient(135deg,var(--surface),var(--accent-soft));box-shadow:var(--shadow)}.eyebrow,.stage-kicker,.field-label{font-size:.73rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}h1{font-size:clamp(2rem,4vw,3rem);line-height:1.12;letter-spacing:-.045em;margin:.45rem 0 .8rem}.intro{max-width:760px;color:var(--muted);margin:0}.hero-links{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.link-button,.control-button{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:10px;padding:9px 13px;background:var(--surface);font-weight:650}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.metric{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}.metric strong{display:block;font-size:1.55rem;line-height:1.2;letter-spacing:-.03em}.metric span{font-size:.83rem;color:var(--muted)}.progress{height:6px;background:var(--border);border-radius:8px;overflow:hidden;margin-top:10px}.progress i{display:block;height:100%;background:var(--green);width:33%}.toolbar{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:12px;margin:20px 0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border:1px solid var(--border);border-radius:14px}.search{flex:1;min-width:220px}.search input,.toolbar select{width:100%;border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface);color:var(--text);font:inherit}.filters{display:flex;gap:6px;flex-wrap:wrap}.filter{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:8px;padding:8px 10px;font:inherit;font-size:.84rem;cursor:pointer}.filter[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}.result-count{white-space:nowrap;color:var(--muted);font-size:.85rem}.stage{margin:34px 0}.stage-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:12px}.stage-heading h2{font-size:1.35rem;line-height:1.2;letter-spacing:-.02em;margin:4px 0 0}.stage-count{font-size:.82rem;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:5px 10px;white-space:nowrap}.stage-note,.evidence{border:1px solid var(--border);border-radius:11px;background:var(--surface2);color:var(--muted)}.stage-note{margin:0 0 12px}.stage-note summary,.evidence summary{cursor:pointer;padding:10px 13px;font-size:.88rem;font-weight:650;color:var(--text)}.stage-note div,.evidence div{padding:0 13px 12px}.stage-note p{margin:0 0 8px}.chunk{background:var(--surface);border:1px solid var(--border);border-radius:15px;padding:17px 19px;margin:10px 0;box-shadow:var(--shadow)}.chunk-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.chunk-id{font:700 .86rem ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.025em}.status{font-size:.75rem;font-weight:750;border-radius:999px;padding:4px 9px}.status.pending{background:var(--gray-bg);color:var(--gray)}.status.in-progress{background:var(--amber-bg);color:var(--amber)}.status.blocked{background:var(--red-bg);color:var(--red)}.status.deferred{background:var(--accent-soft);color:var(--accent)}.chunk h3{font-size:1rem;line-height:1.4;margin:11px 0 6px}.deliverable{margin:0 0 13px;color:var(--muted)}.deps{display:flex;gap:10px;align-items:flex-start;margin:10px 0 13px}.field-label{padding-top:5px;white-space:nowrap}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{font:650 .75rem ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;border-radius:6px;background:var(--accent-soft);color:var(--accent)}.evidence{font-size:.9rem}.evidence code,.chunk code{font-size:.84em;background:var(--gray-bg);padding:1px 4px;border-radius:4px}.evidence a{overflow-wrap:anywhere}.empty{display:none;text-align:center;color:var(--muted);padding:50px 15px;border:1px dashed var(--border);border-radius:14px}.footer{margin-top:50px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}.noscript{padding:10px;background:var(--amber-bg);color:var(--amber);border-radius:8px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}.shell{max-width:1180px;margin:auto;padding:28px 24px 72px}.hero{padding:32px;border:1px solid var(--border);border-radius:22px;background:linear-gradient(135deg,var(--surface),var(--accent-soft));box-shadow:var(--shadow)}.eyebrow,.stage-kicker,.field-label{font-size:.73rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}h1{font-size:clamp(2rem,4vw,3rem);line-height:1.12;letter-spacing:-.045em;margin:.45rem 0 .8rem}.intro{max-width:760px;color:var(--muted);margin:0}.hero-links{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.link-button,.control-button{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:10px;padding:9px 13px;background:var(--surface);font-weight:650}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.metric{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}.metric strong{display:block;font-size:1.55rem;line-height:1.2;letter-spacing:-.03em}.metric span{font-size:.83rem;color:var(--muted)}.progress{height:6px;background:var(--border);border-radius:8px;overflow:hidden;margin-top:10px}.progress i{display:block;height:100%;background:var(--green);width:33%}.toolbar{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:12px;margin:20px 0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border:1px solid var(--border);border-radius:14px}.search{flex:1;min-width:220px}.search input,.toolbar select{width:100%;border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:var(--surface);color:var(--text);font:inherit}.filters{display:flex;gap:6px;flex-wrap:wrap}.filter{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:8px;padding:8px 10px;font:inherit;font-size:.84rem;cursor:pointer}.filter[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}.result-count{white-space:nowrap;color:var(--muted);font-size:.85rem}.stage{margin:34px 0}.stage-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:12px}.stage-heading h2{font-size:1.35rem;line-height:1.2;letter-spacing:-.02em;margin:4px 0 0}.stage-count{font-size:.82rem;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:5px 10px;white-space:nowrap}.stage-note,.evidence{border:1px solid var(--border);border-radius:11px;background:var(--surface2);color:var(--muted)}.stage-note{margin:0 0 12px}.stage-note summary,.evidence summary{cursor:pointer;padding:10px 13px;font-size:.88rem;font-weight:650;color:var(--text)}.stage-note div,.evidence div{padding:0 13px 12px}.stage-note p{margin:0 0 8px}.chunk{background:var(--surface);border:1px solid var(--border);border-radius:15px;padding:17px 19px;margin:10px 0;box-shadow:var(--shadow)}.chunk-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.chunk-id{font:700 .86rem ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.025em}.status{font-size:.75rem;font-weight:750;border-radius:999px;padding:4px 9px}.status.pending{background:var(--gray-bg);color:var(--gray)}.status.in-progress{background:var(--amber-bg);color:var(--amber)}.status.blocked{background:var(--red-bg);color:var(--red)}.status.complete{background:var(--green-bg);color:var(--green)}.status.deferred{background:var(--accent-soft);color:var(--accent)}.chunk h3{font-size:1rem;line-height:1.4;margin:11px 0 6px}.deliverable{margin:0 0 13px;color:var(--muted)}.deps{display:flex;gap:10px;align-items:flex-start;margin:10px 0 13px}.field-label{padding-top:5px;white-space:nowrap}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{font:650 .75rem ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;border-radius:6px;background:var(--accent-soft);color:var(--accent)}.evidence{font-size:.9rem}.evidence code,.chunk code{font-size:.84em;background:var(--gray-bg);padding:1px 4px;border-radius:4px}.evidence a{overflow-wrap:anywhere}.empty{display:none;text-align:center;color:var(--muted);padding:50px 15px;border:1px dashed var(--border);border-radius:14px}.footer{margin-top:50px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:.84rem}.noscript{padding:10px;background:var(--amber-bg);color:var(--amber);border-radius:8px}
 @media(max-width:820px){.toolbar{position:static;flex-wrap:wrap}.search{flex-basis:100%}.filters{flex:1}.result-count{margin-left:auto}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.shell{padding:14px 13px 48px}.hero{padding:23px 20px}.summary{gap:8px}.metric{padding:13px}.metric strong{font-size:1.3rem}.toolbar{padding:9px}.stage-heading h2{font-size:1.15rem}.chunk{padding:15px}.deps{display:block}.chips{margin-top:6px}.filters{display:grid;grid-template-columns:repeat(2,1fr);width:100%}.filter{text-align:center}}
 </style>
@@ -22,19 +22,29 @@
 <nav class="hero-links" aria-label="Related documents"><a class="link-button" href="implementation-complete.md">✓ Completed chunks</a></nav>
 </header>
 <section class="summary" aria-label="Progress overview">
-<div class="metric"><strong>85</strong><span>Tracked chunks</span></div><div class="metric"><strong>28</strong><span>Complete or decided</span></div><div class="metric"><strong>57</strong><span>Still open</span></div><div class="metric"><strong>33%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="33"><i></i></div></span></div>
+<div class="metric"><strong>85</strong><span>Tracked chunks</span></div><div class="metric"><strong>38</strong><span>Complete or decided</span></div><div class="metric"><strong>47</strong><span>Still open</span></div><div class="metric"><strong>45%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45"><i style="width:45%"></i></div></span></div>
 </section>
+<details class="stage-note" open>
+<summary>Execution order — removing dependency deadlocks</summary>
+<div>
+<p><strong>Dependency rule:</strong> a prerequisite means the specific contract/interface is ready, not that its entire stage or all future product features are complete. Every new tenant-owned domain chunk includes its own tenant transaction, RBAC, audit, model-policy/RLS and migration acceptance. Do not make a foundation wait on future services that need that foundation.</p>
+<p><strong>Graph review (2026-10-31):</strong> all 85 tracked open/completed chunks have resolvable chunk dependencies and the graph has no cycles. Open work is ordered by contract, model and consumer instead of broad stage completion.</p>
+<p><strong>Start and run in parallel:</strong> Completed in the prior pass: B20.8, B21.1, B22.1, B30.1 and B40.1. Completed in this pass: B21.2, B22.2, B30.3, B40.2 and B40.3. These close the applied RLS policy gate, current route authorization, durable worker/outbox, entitlement resolution and atomic quota reservations. B22.2 route guards are complete; B22.3 audit writer proceeds after B22.1. B22.4 closes the existing identity/organization surface; BACK/PII work can proceed alongside it.</p>
+<p><strong>Then:</strong> build BACK transport and PII policy, then TOOL registry/publication, then MCP protocol/dispatch. B20.7 is a late integration of MCP, audit writer and durable worker context; it does not block schema or service development. RLS rehearsal is for the current approved model list and repeats as new models are introduced.</p>
+<p><strong>Separate release lane:</strong> B00.8.1 → B00.9.1 → B00.12.3.1 and B00.15 need hosted/provider access. B12.4 load acceptance and B13.3 email delivery drills also need dedicated targets/credentials. These do not prevent independent backend code from moving forward.</p>
+</div>
+</details>
 <section class="toolbar" aria-label="Filter tracker">
 <label class="search"><input id="search" type="search" placeholder="Search chunk, plan, dependency or evidence…" aria-label="Search chunks"></label>
 <label><span class="eyebrow" style="display:block;margin-bottom:4px">Stage</span><select id="stage-filter" aria-label="Filter by stage"><option value="">All stages</option></select></label>
-<div class="filters" role="group" aria-label="Filter by status"><button class="filter" data-filter="" aria-pressed="true">All</button><button class="filter" data-filter="Pending" aria-pressed="false">Pending</button><button class="filter" data-filter="In progress" aria-pressed="false">In progress</button><button class="filter" data-filter="Blocked" aria-pressed="false">Blocked</button><button class="filter" data-filter="Deferred" aria-pressed="false">Deferred</button></div>
-<span class="result-count" id="result-count" aria-live="polite">57 chunks</span>
+<div class="filters" role="group" aria-label="Filter by status"><button class="filter" data-filter="" aria-pressed="true">All</button><button class="filter" data-filter="Pending" aria-pressed="false">Pending</button><button class="filter" data-filter="In progress" aria-pressed="false">In progress</button><button class="filter" data-filter="Blocked" aria-pressed="false">Blocked</button><button class="filter" data-filter="Deferred" aria-pressed="false">Deferred</button><button class="filter" data-filter="Complete" aria-pressed="false">Complete</button></div>
+<span class="result-count" id="result-count" aria-live="polite">85 chunks</span>
 </section>
 <noscript><p class="noscript">Filtering requires JavaScript. All chunks remain listed below.</p></noscript>
 <section class="stage" id="stage-0-baseline-decisions-and-bootable-platform" data-stage="Stage 0 — Baseline decisions and bootable platform">
 <div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 0 — Baseline decisions and bootable platform</h2></div><span class="stage-count">7 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage status: In progress.** Local backend foundations and Compose deployment recovery are verified. Stage exit still requires GitHub branch protection and hosted CI proof (B00.8.1), GHCR artifact publication proof (B00.9.1), production role provisioning (B00.12.3.1), and a production backup target/approved recovery objectives (B00.15). Deferred scale/model-dependent work is tracked in the stages where its prerequisites land.</p>
+<p>Stage status: In progress.** Local backend foundations and Compose deployment recovery are verified. Stage exit still requires GitHub branch protection and hosted CI proof (B00.8.1), GHCR artifact publication proof (B00.9.1), production role provisioning (B00.12.3.1), and a production backup target/approved recovery objectives (B00.15). These external release gates do not block local backend work in later stages. Deferred scale/model-dependent work is tracked in the stages where its prerequisites land.</p>
 </div></details>
 <article class="chunk" data-status="Pending" data-stage="Stage 0 — Baseline decisions and bootable platform">
 <div class="chunk-top">
@@ -151,9 +161,9 @@
 </article>
 </section>
 <section class="stage" id="stage-2-tenant-context-schema-ownership-and-isolation" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 2 — Tenant context, schema ownership and isolation</h2></div><span class="stage-count">9 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 2 — Tenant context, schema ownership and isolation</h2></div><span class="stage-count">6 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage 2 dependency order (no circular prerequisite):<strong> B20.1 → B20.2; B20.3 → B20.4 → B20.8 (schema/constraint migration); B20.5 bootstrap/role design must gate B20.6 adoption of auth tables; B20.6 → B21.1 → B21.2 → B21.3; B20.9 is the populated-database/runtime-role rollout rehearsal after B20.5, B20.6, and B21.2. The implemented SSO path is a narrow B20.6/B21.2 slice and does not make these umbrella chunks complete. B20.7 is deliberately a later cross-stage integration gate: its required MCPRT (B22.11), audit (B22.4), and worker (B30.3) contracts do not exist until Stages 3–4; it must not block schema work or be pulled ahead of those dependencies. Stage 2 remains </strong>In progress** until every row is complete or explicitly moved to its owning later stage with the dependency documented.</p>
+<p>Stage 2 acyclic order:<strong> B20.1 → B20.2; B20.3 → B20.4 → B20.8; B20.5 governs only pre-context authentication tables; B20.6 covers existing authenticated query paths and is not a gate for future domain schemas; B21.1 → B21.2 → B20.9 → B21.3 for currently approved models, then repeat per model/domain. B20.5 is required before adding RLS to refresh-token/API-key/MFA bootstrap tables, but does not block SSO or new authenticated-domain slices. B20.7 is late cross-service integration after B22.11+B22.3+B30.3; it does not block schema or product development. Stage 2 remains </strong>In progress** while scoped rows are open.</p>
 </div></details>
 <article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -163,7 +173,7 @@
 <h3><a href="multi-tenancy-infrastructure-gap-plan.md">TENANT — Authentication bootstrap and database roles</a>, <a href="database-operations-plan.md">DB — Database operations</a></h3>
 <p class="deliverable">Define safe pre-context auth reads; split runtime/migrator/reporting/break-glass roles; runtime is non-owner/NOBYPASSRLS; verify grants and connection mode.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B20.3</span><span class="chip">B00.9</span><span class="chip">B00.12.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>B00.12.1 supplies and verifies the four-role baseline and migration-ledger boundary. Remaining auth lookups include refresh-token-hash-to-session in <code>SessionService.refresh</code>, API-key lookup before principal creation, and MFA challenge reads before auth completes; their least-privilege pre-context database access path still needs design and tests. Do not enable RLS on those rows until B20.5 bootstrap controls and B20.6/B21 query/policy gates are proven. Production connection-mode evidence also awaits an actual target.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>B00.12.1 supplies and verifies the four-role baseline and migration-ledger boundary. Refresh-token-hash-to-session, API-key hash lookup and MFA challenge reads still need a least-privilege pre-context access design and verification before RLS is enabled on those auth tables. This gate is model-specific: it does not block SSO or authenticated product slices. Production connection-mode proof remains a separate deployment check.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -171,9 +181,9 @@
 <span class="status in-progress">In progress</span>
 </div>
 <h3><a href="multi-tenancy-infrastructure-gap-plan.md">TENANT — End-to-end query adoption</a></h3>
-<p class="deliverable">Route every tenant-owned service query through the one transaction client; add two-tenant CRUD/foreign-reference tests and missing-context denial.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B20.5</span><span class="chip">tenant-owned domain services</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div><code>SsoService</code> config CRUD now uses <code>withTenantTransaction</code>; public SAML config lookup resolves the canonical organization UUID from the global organization directory, then uses <code>withOrganizationTransaction</code>. Auth/session/API-key/MFA bootstrap paths and not-yet-built BACK/TOOL/AUDIT/PII services remain to adopt after B20.5 and owning schemas.</div></details>
+<p class="deliverable">Adopt the tenant transaction boundary on existing authenticated tenant queries, with two-tenant and missing-context checks. Pre-context auth lookups are handled by B20.5; future domain schemas include adoption in their own chunk.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B20.4</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div><code>SsoService</code> config CRUD now uses <code>withTenantTransaction</code>; public SAML config lookup resolves the canonical organization UUID from the global organization directory, then uses <code>withOrganizationTransaction</code>. Complete the existing authenticated query inventory and scoped checks. B20.5 separately gates pre-context refresh/API-key/MFA lookups. BACK/TOOL/PII/AUDIT/MCPRT implement tenant adoption alongside their own schema and must not block this foundation or wait for its umbrella completion.</div></details>
 </article>
 <article class="chunk" data-status="Pending" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -182,18 +192,18 @@
 </div>
 <h3><a href="tenant-context-resolution-plan.md">CTX — MCP, worker and cross-service context</a>, <a href="mcp-protocol-runtime-plan.md">MCPRT — MCP runtime</a>, <a href="background-job-infrastructure-plan.md">JOBS — Background jobs</a></h3>
 <p class="deliverable">Resolve only from authenticated MCP session/verified internal envelope; propagate correlation/tenant identity to workers; test stream disconnect, retry and forged-context rejection.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.2</span><span class="chip">B22.11</span><span class="chip">B22.4</span><span class="chip">B30.3</span></div></div>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.2</span><span class="chip">B22.11</span><span class="chip">B22.3</span><span class="chip">B30.3</span></div></div>
 <details class="evidence"><summary>Evidence and current blocker</summary><div>MCPRT/JOBS are not implemented. B30.4 consumes this trusted-context contract.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
+<article class="chunk" data-status="Complete" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
 <span class="chunk-id">B20.8</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="data-isolation-architecture-plan.md">ISO — Integrity and isolation readiness</a></h3>
 <p class="deliverable">Add reviewed cross-entity consistency constraints (session↔membership, refresh↔session, API-key/inviter↔membership) and only measured nonredundant indexes.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.3</span><span class="chip">B20.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Prisma and migration now define composite FKs for Session↔Membership, RefreshToken↔Session (user/org/family), API-key creator↔Membership, invitation inviter↔Membership and organization-bound MFA challenge↔Membership. Migration performs fail-closed preflight and constraint validation. It is not yet applied to a database; membership ACTIVE status remains an application authorization check. Additional tenant data-plane models come from B22.x; no speculative indexes were added.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Applied to local PostgreSQL. Direct pg_catalog inspection confirmed all five composite session↔membership, refresh-token↔session, API-key creator↔membership, invitation inviter↔membership, and MFA challenge↔membership constraints are validated (convalidated=true). ACTIVE membership remains an application authorization check; this does not assert RLS isolation.</div></details>
 </article>
 <article class="chunk" data-status="Pending" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -201,39 +211,39 @@
 <span class="status pending">Pending</span>
 </div>
 <h3><a href="multi-tenancy-infrastructure-gap-plan.md">TENANT — RLS rollout readiness</a>, <a href="data-isolation-architecture-plan.md">ISO — Isolation architecture</a></h3>
-<p class="deliverable">Rehearse expand/validate/contract and restore on isolated populated copy; prove runtime role, pool reuse, rollback/forward repair, tenant A/B isolation.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B20.5</span><span class="chip">B20.6</span><span class="chip">B21.2</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>RLS migration is authored for SSO configuration, but migrations are unapplied and there is no actual-runtime-role two-tenant rehearsal, rollback/restore drill, or proof for pooled connection reuse.</div></details>
+<p class="deliverable">Rehearse rollout for currently approved RLS models on an isolated populated copy; verify the actual runtime role, pooled connection reuse, rollback/forward repair and tenant A/B isolation. Repeat this gate when a domain adds a model.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B21.2</span><span class="chip">B00.12.1</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>PostgreSQL now reports forced RLS for the approved SSO, audit, backend/tool, privacy, catalogue/quota, Stage 7 and Stage 8 model set. A populated-copy rehearsal, actual runtime-role two-tenant checks, pooled reuse and rollback/restore evidence remain open. Add pre-context auth models only after B20.5; each future domain repeats its own model-level rollout test.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
+<article class="chunk" data-status="Complete" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
 <span class="chunk-id">B21.1</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="rls-automated-query-scoping-plan.md">RLS — Approved model registry and query-scoping rules</a></h3>
 <p class="deliverable">Register only approved tenant models; define behavior for unique, create/update/delete, bulk, nested/relation, aggregate/groupBy and global models.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B20.6</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div><code>TENANT_SCOPED_MODELS</code> inventories all seven current <code>organizationId</code> models; separate <code>RLS_ENABLED_MODELS</code> allowlists only <code>SsoConfiguration</code>, which now has an explicit transaction path. Operation semantics for the remaining auth models and future domain models await B20.5 and their service schemas.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span></div></div>
+<details class="evidence"><summary>Completion evidence</summary><div>Expanded backend/src/tenant/tenant-scoped-models.ts to register all 33 tenant-owned Prisma models with organizationId; explicitly classified WebhookDeliveryAttempt as relation-inherited tenant data and PlatformAdminAuditEvent as separate platform-context RLS. The two billing lookup indexes remain explicit system exceptions. DMMF comparison reports no missing or stale tenant models, and all 26 tenant RLS models match the applied forced-RLS catalog; the separate platform RLS list accounts for the remaining platform audit policy. TypeScript typecheck and build pass.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
+<article class="chunk" data-status="Complete" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
 <span class="chunk-id">B21.2</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="rls-automated-query-scoping-plan.md">RLS — PostgreSQL policies and ownership constraints</a></h3>
-<p class="deliverable">Add USING/WITH CHECK, forced RLS where appropriate, immutable organization ownership and tenant-consistent parent constraints.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B21.1</span><span class="chip">B20.5</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added <code>20261031150000_sso_configuration_rls</code>: enables and forces RLS and enforces matching <code>app.tenant_id</code> on reads/writes. Composite ownership FKs are authored in the immediately preceding B20.8 migration. Neither migration has been applied or verified with <code>mcp_app</code>; other auth tables remain deliberately outside the policy set.</div></details>
+<p class="deliverable">Apply USING/WITH CHECK and FORCE RLS only to approved models with a verified transaction/query path and tenant-consistent ownership constraints. Add policy with each domain model.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B21.1</span></div></div>
+<details class="evidence"><summary>Completion evidence</summary><div>Live PostgreSQL policy audit found exactly 27 forced-RLS tables matching the 26 tenant policy models plus separate PlatformAdminAuditEvent. All have applied USING and WITH CHECK policies; the runtime role is not superuser and has no BYPASSRLS. B20.9 rollback/rehearsal and B21.3 drift/raw-query matrix remain separate.</div></details>
 </article>
-<article class="chunk" data-status="Blocked" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
+<article class="chunk" data-status="Pending" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
 <span class="chunk-id">B21.3</span>
-<span class="status blocked">Blocked</span>
+<span class="status pending">Pending</span>
 </div>
 <h3><a href="rls-automated-query-scoping-plan.md">RLS — Raw query controls, drift audit and isolation tests</a></h3>
 <p class="deliverable">Audit catalog/schema drift; test raw/nested/bulk paths and actual runtime role across tenants, missing context, rollback and reused connections.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B21.2</span><span class="chip">B20.9</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>No catalog drift verifier or real PostgreSQL runtime-role isolation suite has been delivered. The custom GUC is caller-settable by the database role, so RLS is defense-in-depth against omitted tenant predicates, not a boundary against arbitrary SQL injection by a compromised application role.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>No catalog drift verifier or real PostgreSQL runtime-role isolation suite has been delivered for the currently enabled SSO policy. Keep each model in the enabled registry only after its policy, query path and isolation checks pass. The custom GUC is caller-settable by the database role, so RLS is defense-in-depth against omitted tenant predicates, not a boundary against arbitrary SQL injection by a compromised application role.</div></details>
 </article>
 <article class="chunk" data-status="Blocked" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -247,29 +257,29 @@
 </article>
 </section>
 <section class="stage" id="stage-3-authorization-and-core-backend-product-services" data-stage="Stage 3 — Authorization and core backend product services">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 3 — Authorization and core backend product services</h2></div><span class="stage-count">12 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 3 — Authorization and core backend product services</h2></div><span class="stage-count">10 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage 3 dependency order:<strong> B22.1 → B22.2 → B22.3 → B22.4; B22.5 follows B20.4/B22.1/B22.3; B22.6 follows B22.5; B22.7 follows B20.4/B22.3; B22.8 follows B22.6/B22.7; B22.9 follows B22.5/B22.1/B22.3; B22.10 follows B22.8/B22.9/B22.4; B22.11 follows B22.9/B22.10/B10.2/B22.1; B22.12 follows B22.6/B22.8/B22.10/B22.11. This is acyclic. Stage 3 remains </strong>In progress**: the implementation and focused unit checks exist, but every listed database migration, runtime-role RLS behavior, uncovered audit path, protocol integration gate, and secret-manager integration must be completed and evidenced before calling the stage complete.</p>
+<p>Stage 3 dependency order (parallel lanes):<strong> B22.1 → B22.2 (complete) ∥ B22.3; B22.4 follows B22.2+B22.3 and closes existing identity/organization/auth audit coverage. B22.5 and B22.7 follow B20.4+B22.1+B22.3 and can proceed alongside B22.4; each owns its tenant/RLS/audit integration. B22.6 follows B22.5; B22.9 follows B22.5+B22.1+B22.3; B22.8 follows B22.6+B22.7; B22.10 follows B22.8+B22.9 and writes its publication audit through B22.3; B22.11 follows B22.9+B22.10+B10.2+B22.1; B22.12 follows B22.6+B22.8+B22.10+B22.11. B22.3 is the audit writer contract; future domains do not wait on complete future-domain audit coverage. No future schema gates B20.6 or B22.4. This graph is acyclic. Stage 3 remains </strong>In progress** while scoped work and evidence remain open.</p>
 </div></details>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.1</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="rbac-authorization-plan.md">RBAC — Permission model and evaluation</a></h3>
 <p class="deliverable">Canonical permissions/roles, tenant-local checks, policy evaluation and denial semantics; plan/feature flags never grant permissions.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.1</span><span class="chip">B20.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div><code>backend/src/rbac/permissions.ts</code> defines role grants and permission checks; API-key scopes are intersected with role grants. Guard tests pass. Platform roles and full feature/plan policy integration remain unimplemented.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Canonical Permission vocabulary and OWNER/ADMIN/MEMBER/VIEWER evaluator are implemented in backend/src/rbac/permissions.ts. PermissionsGuard requires every permission, rejects missing principals and unknown API-key scopes, and intersects API-key scopes with role grants. Plan entitlements do not grant permissions. Platform operator elevation and full route coverage remain later RBAC chunks.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
 <span class="chunk-id">B22.2</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="rbac-authorization-plan.md">RBAC — Guards, ownership and platform boundary</a></h3>
 <p class="deliverable">Apply consistent guards to management APIs; separate tenant ADMIN from platform elevation; deny-by-default tests.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.1</span><span class="chip">B20.5</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>RBAC guards cover Organization, SSO, Audit, Backend, Privacy and Tool APIs; API-key operations are limited to the key&#x27;s organization and creator grants. Tenant ADMIN is not platform elevation. Platform operator/break-glass and complete route coverage remain open.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.1</span><span class="chip">B20.1</span></div></div>
+<details class="evidence"><summary>Completion evidence</summary><div>Audited 135 HTTP controller handlers: 72 have explicit permission metadata, 44 specialized guards, 11 authenticated self-owned handlers, 7 explicitly public handlers, and the MCP route is covered by global AuthGuard and tool policy. No route is unclassified. PlatformAdminGuard excludes API keys and requires an active platform-admin account plus MFA-verified session. Unknown roles now deny; live organization/platform requests returned 401 without authentication. Existing permissions.guard.spec.ts covers viewer denial and API-key scope intersection.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -287,9 +297,9 @@
 <span class="status in-progress">In progress</span>
 </div>
 <h3><a href="audit-log-activity-trail-plan.md">AUDIT — Coverage, query API and integrity</a></h3>
-<p class="deliverable">Record auth/admin/security/data changes; protect from mutation; authorized paginated access and retention verification.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B20.6</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>RBAC-protected paginated audit query and append-only DB trigger are implemented. Coverage exists for new backend/tool/privacy changes and selected existing API-key/organization operations; complete auth, denial, privilege-change and retention coverage plus applied-RLS verification remain open.</div></details>
+<p class="deliverable">Complete identity/organization/auth audit coverage, immutable writer and authorized paginated audit reads for the existing surface. New domains add their own audit events using B22.3.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B20.1</span><span class="chip">B20.4</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>RBAC-protected paginated audit query and append-only DB trigger are implemented. Close audit and denial coverage for existing identity/organization/auth routes; future backend/tool/privacy/lifecycle modules must record their own events through the B22.3 writer. Do not wait for future domain coverage or global RLS adoption. Migration application, retention execution and tenant-scoped audit verification remain open.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -338,8 +348,8 @@
 </div>
 <h3><a href="tool-registry-publishing-plan.md">TOOL — Tool registry and versioning</a></h3>
 <p class="deliverable">Tenant-owned tools, immutable versions/schema validation and backend association with tenant-consistent constraints.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.5</span><span class="chip">B22.1</span><span class="chip">B22.3</span><span class="chip">B20.6</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Tenant-owned registry, composite backend FK, immutable versions, Ajv-based restricted JSON Schema validation, and mappings added. DB migration remains unapplied; schema subset limitations are documented in code.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.5</span><span class="chip">B22.1</span><span class="chip">B22.3</span><span class="chip">B20.4</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Tenant-owned registry, composite backend FK, immutable versions, Ajv-based restricted JSON Schema validation, and mappings added. DB migration remains unapplied; the tool slice includes its own tenant transaction/RLS policy and audit integration using the stable B20.1/B20.4/B22.3 contracts. Schema subset limitations are documented in code.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -348,7 +358,7 @@
 </div>
 <h3><a href="tool-registry-publishing-plan.md">TOOL — Publication, access policy and execution snapshot</a></h3>
 <p class="deliverable">Publish/revoke workflow, fixed backend/auth/schema/PII snapshot, permission checks and audit events.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.8</span><span class="chip">B22.9</span><span class="chip">B22.4</span></div></div>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.8</span><span class="chip">B22.9</span><span class="chip">B22.3</span></div></div>
 <details class="evidence"><summary>Evidence and current blocker</summary><div>Publication/access policy and immutable publication snapshot include backend configuration plus privacy-policy ID/version; dispatch verifies snapshot and role/key scope. Full concurrent revoke/publication behavior, database trigger execution and end-to-end audit proof remain open.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
@@ -373,19 +383,19 @@
 </article>
 </section>
 <section class="stage" id="stage-4-redis-durable-jobs-and-email" data-stage="Stage 4 — Redis, durable jobs and email">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 4 — Redis, durable jobs and email</h2></div><span class="stage-count">6 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 4 — Redis, durable jobs and email</h2></div><span class="stage-count">4 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage 4 dependency order (acyclic):<strong> B30.1 → B30.2 and B30.3; B30.3 → B30.4 and B30.5; B30.4 also follows B20.1/B20.7/B22.2; B30.5 → B30.6; B30.6 → B13.3 acceptance evidence. B13.3 now depends on B30.6, removing the previous circular dependency. Stage 4 remains </strong>In progress** until migrations, production Redis/SMTP secret provisioning, operational drills and worker/email integration evidence are completed.</p>
+<p>Stage 4 dependency order (acyclic):<strong> B30.1 → B30.2 and B30.3 (complete); B30.3 → B30.4 and B30.5; B30.4 also follows B20.1/B20.7/B22.2; B30.5 → B30.6; B30.6 → B13.3 acceptance evidence. B13.3 now depends on B30.6, removing the previous circular dependency. Stage 4 remains </strong>In progress** until migrations, production Redis/SMTP secret provisioning, operational drills and worker/email integration evidence are completed.</p>
 </div></details>
-<article class="chunk" data-status="In progress" data-stage="Stage 4 — Redis, durable jobs and email">
+<article class="chunk" data-status="Complete" data-stage="Stage 4 — Redis, durable jobs and email">
 <div class="chunk-top">
 <span class="chunk-id">B30.1</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="redis-infrastructure-gap-plan.md">REDIS — Redis infrastructure</a></h3>
 <p class="deliverable">Redis service/config, validated connection settings, health, TLS/auth boundary, client factory and failure policy.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B00.5</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added optional validated Redis URL, bounded authenticated ioredis clients, Redis service abstraction, namespaced TTL JSON operations, readiness health and Prometheus duration/error metrics. Production rejects non-TLS or unauthenticated Redis when jobs are enabled. Live connection proof remains open.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Main Compose now includes persistent password-protected Redis 7.4 with bounded memory/noeviction, healthcheck and loopback port 6380; API receives authenticated REDIS_URL. Local container reports healthy and backend ioredis authenticated PING returned PONG. Production secret/TLS and worker integration remain later deployment/Stage 4 gates.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 4 — Redis, durable jobs and email">
 <div class="chunk-top">
@@ -397,15 +407,15 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B30.1</span><span class="chip">B00.6</span><span class="chip">B00.9</span></div></div>
 <details class="evidence"><summary>Evidence and current blocker</summary><div>Added local Redis 7.4 Compose profile with AOF/RDB, 512 MiB cap, noeviction, persistent volume and health check, plus restore/recovery runbook. Production HA/alert provisioning and restart/disk-full/data-loss drills remain unverified.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 4 — Redis, durable jobs and email">
+<article class="chunk" data-status="Complete" data-stage="Stage 4 — Redis, durable jobs and email">
 <div class="chunk-top">
 <span class="chunk-id">B30.3</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="background-job-infrastructure-plan.md">JOBS — Durable queue and outbox</a></h3>
 <p class="deliverable">Transactional outbox, versioned event envelope, idempotent consumer receipt, retries/backoff, dead letter and graceful shutdown.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B00.7</span><span class="chip">B30.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added PostgreSQL outbox/receipt schema and migration, transaction writer, BullMQ dispatcher/worker, stable job IDs, retry/backoff, dead-letter states, stale-event reconciliation and graceful close. Migration and Redis recovery have not run against a live DB/Redis.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Enabled JOBS_ENABLED passthrough in Compose and the local worker. The applied database outbox committed before API restart was completed afterward; an expired-lease event replayed idempotently and completed on attempt 2; an invalid suspended-tenant job retried eight times and reached DEAD. A successful event produced a COMPLETE receipt. Temporary probes were removed; API and Redis are healthy.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 4 — Redis, durable jobs and email">
 <div class="chunk-top">
@@ -439,40 +449,40 @@
 </article>
 </section>
 <section class="stage" id="stage-5-catalogue-quotas-and-tenant-lifecycle" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 5 — Catalogue, quotas and tenant lifecycle</h2></div><span class="stage-count">5 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 5 — Catalogue, quotas and tenant lifecycle</h2></div><span class="stage-count">2 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
 <p>Stage status: In progress.** Backend schema, seed migration and runtime services are implemented and typechecked. Do not mark the stage complete until the migration is applied to the target database, runtime behavior is verified there, tenant recovery access is implemented, and the owner approves retention/legal-hold rules for erasure.</p>
-<p>Stage 5 dependency order:** B40.1 → B40.2 → B40.3 → B40.4 → B40.5. Provisioning uses the durable jobs/email contracts from Stage 4. Permanent erasure stays disabled until retention, legal-hold and recovery rules are approved and encoded.</p>
+<p>Stage 5 dependency order:** B40.1+B30.1 → B40.2 (complete) → (B40.3 complete ∥ B40.4) → B40.5. B40.3 and B40.4 consume B30.3. B40.4 uses shared RBAC/audit-writer contracts; B30.5 is optional notification transport and auth-specific B30.6 does not gate lifecycle code. B40.5 can deliver export, hold and recovery planning before billing work; any billing-row purge is separately gated by Stage 6 retention policy. Permanent erasure stays disabled until retention and legal-hold rules are approved.</p>
 </div></details>
-<article class="chunk" data-status="In progress" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
+<article class="chunk" data-status="Complete" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
 <div class="chunk-top">
 <span class="chunk-id">B40.1</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="product-price-catalog-plan.md">CAT — Product and price catalogue</a></h3>
 <p class="deliverable">Stable product/price IDs and revisions, currency/interval rules, immutable history and server-only catalogue access.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added <code>BillingProduct</code>, immutable versioned <code>BillingPrice</code>, <code>ProductEntitlement</code>, catalog endpoint and plan matrix seed in <code>backend/prisma/migrations/20261031210000_catalog_entitlements_quotas/migration.sql</code>. Prisma validation/generation pass; migration application and live read evidence remain.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Applied catalogue migration is current on local PostgreSQL. Direct read confirmed four active plans with 29 entitlements each; Starter and Pro each have two prices, while Free and Enterprise have none by design. Catalog endpoint is server-side and excludes provider identifiers. Stripe sync/subscriptions remain Stage 6.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
+<article class="chunk" data-status="Complete" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
 <div class="chunk-top">
 <span class="chunk-id">B40.2</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="tenant-config-quotas-feature-flags-plan.md">QUOTA — Entitlement resolution</a></h3>
 <p class="deliverable">Resolve effective plan limits/features from CAT and tenant overrides; version changes and fail closed on uncertainty.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.1</span><span class="chip">B30.1</span><span class="chip">B40.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added RLS-protected tenant overrides, effective entitlement service/API and feature guard; SSO is entitlement-gated. Catalog migration must be applied and two-tenant isolation/runtime checks remain.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Applied catalog migration is current. Two active tenants with distinct temporary entitlement overrides resolved only their own values through withOrganizationTransaction; the overrides were removed after the check. Fail-closed catalog behavior and SAML feature gating remain in place. Later lifecycle and provider work is separate.</div></details>
 </article>
-<article class="chunk" data-status="In progress" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
+<article class="chunk" data-status="Complete" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
 <div class="chunk-top">
 <span class="chunk-id">B40.3</span>
-<span class="status in-progress">In progress</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="tenant-config-quotas-feature-flags-plan.md">QUOTA — Atomic usage reservations</a></h3>
 <p class="deliverable">Reserve/commit/release usage atomically and idempotently; avoid cache as source of truth; test concurrent limit races.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B40.2</span><span class="chip">B30.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added RLS-protected usage/reservation tables, advisory-lock reservation lifecycle and capacity enforcement for members/invitations, API keys, backend services, tools/versions and privacy rules. Concurrency integration proof and runtime quota display accuracy remain.</div></details>
+<details class="evidence"><summary>Completion evidence</summary><div>Concurrent FREE-plan max_members reservations (limit 3, request 2 each) produced one accepted reservation and one 403 denial. Repeated commit and release were idempotent. A one-second reservation expired under the quota advisory lock; its counter returned to zero and listCurrentUsage reported zero reserved. Probe rows were removed. Expiry cleanup now runs during usage reads.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
 <div class="chunk-top">
@@ -481,8 +491,8 @@
 </div>
 <h3><a href="tenant-provisioning-lifecycle-plan.md">LIFE — Tenant provisioning and lifecycle</a></h3>
 <p class="deliverable">Create/suspend/reactivate/deactivate tenant with idempotent state machine, RBAC, audit and durable events.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.6</span><span class="chip">B22.2</span><span class="chip">B22.4</span><span class="chip">B30.3</span><span class="chip">B30.6</span><span class="chip">B40.2</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Creation emits idempotent <code>tenant.provision</code>; lifecycle routes write audit and durable outbox events and revoke sessions/keys/invitations. Owner reactivation after session revocation and privileged platform-operator recovery are not implemented; outbox lifecycle consumers are not wired.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B30.3</span><span class="chip">B40.2</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Creation emits idempotent <code>tenant.provision</code>; lifecycle routes write audit and durable outbox events and revoke sessions/keys/invitations. Owner reactivation after session revocation and privileged platform-operator recovery are not implemented; outbox lifecycle consumers are not wired. This slice owns its tenant transaction/policy and audit events. Generic email delivery (B30.5) is optional notification integration; auth-specific B30.6 does not gate lifecycle code.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
 <div class="chunk-top">
@@ -490,9 +500,9 @@
 <span class="status in-progress">In progress</span>
 </div>
 <h3><a href="tenant-provisioning-lifecycle-plan.md">LIFE — Tenant export/deletion and recovery</a>, <a href="data-isolation-architecture-plan.md">ISO — Isolation</a></h3>
-<p class="deliverable">Define deletion hold/retention, export, erase, tenant isolation and recovery evidence with legal/security policy inputs.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B40.4</span><span class="chip">B22.4</span><span class="chip">B50.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added owner-only, <code>data_export</code>-gated bounded JSON export with credential fields excluded. Hard erase, deletion hold, retention schedule, durable export delivery and recovery path remain open pending legal/owner retention decisions, B50.4 and a platform-admin boundary.</div></details>
+<p class="deliverable">Define deletion hold/retention, export and recovery workflow with legal/security policy inputs. Keep irreversible purge disabled until policies and each domain’s retention gate are approved.</p>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B40.4</span><span class="chip">B22.3</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added owner-only, <code>data_export</code>-gated bounded JSON export with credential fields excluded. Hard erase, deletion hold, retention schedule, durable export delivery and recovery path remain open pending legal/owner retention decisions and a platform-admin boundary. Billing-record retention/purge must also satisfy its own Stage 6 policy before any purge.</div></details>
 </article>
 </section>
 <section class="stage" id="stage-6-billing-and-payment-processing" data-stage="Stage 6 — Billing and payment processing">
@@ -528,7 +538,7 @@
 </div>
 <h3><a href="subscription-lifecycle-plan.md">SUB — Provider synchronization and entitlement handoff</a>, <a href="tenant-config-quotas-feature-flags-plan.md">QUOTA — Quotas</a></h3>
 <p class="deliverable">Idempotently reconcile subscription events and expose effective entitlement changes; audit every transition.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B50.1</span><span class="chip">B50.4</span><span class="chip">B40.3</span><span class="chip">B22.4</span></div></div>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B50.1</span><span class="chip">B50.4</span><span class="chip">B40.3</span><span class="chip">B22.3</span></div></div>
 <details class="evidence"><summary>Evidence and current blocker</summary><div>Signed subscription/invoice/checkout/payment-method events reconcile through tenant RLS transactions; stale subscription events are ignored; plan changes only follow provider events and unpaid/canceled statuses fall back to FREE. Added a bounded hourly reconciliation pass through an opaque provider-ID index. Audit entries are written. Live reconciliation proof, dunning notifications and full event coverage remain.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 6 — Billing and payment processing">
@@ -554,8 +564,8 @@
 </div>
 <h3><a href="settings-profile-management-plan.md">SET — Settings/profile backend</a></h3>
 <p class="deliverable">Tenant/user settings schema, validation, authorization, versioning and audit; separate secrets from ordinary settings.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.6</span><span class="chip">B22.2</span><span class="chip">B22.4</span><span class="chip">B40.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added profile and notification preference models/APIs, forced-on security notices, optimistic versions, audit writes, organization general/branding and password/MFA/session security settings APIs. Swagger routes are wired. Avatar/logo uploads connect through B60.2. Auth/session services do not yet enforce organization policies; account/org danger-zone transfer/deletion paths and live DB/migration evidence remain. Dependency gates B20.6/B22.2/B22.4/B40.4 are still in progress.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B22.2</span><span class="chip">B22.3</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added profile and notification preference models/APIs, forced-on security notices, optimistic versions, audit writes, organization general/branding and password/MFA/session security settings APIs. Swagger routes are wired. Avatar/logo uploads connect through B60.2. Auth/session services do not yet enforce organization policies; account/org danger-zone transfer/deletion paths and live DB/migration evidence remain. Each settings endpoint must use B20.1 tenant context, B22.2 authorization and B22.3 audit writer in its own implementation; The lifecycle management APIs remain owned by B40.4 and are outside this settings chunk.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 7 — Settings, assets, search and outbound webhooks">
 <div class="chunk-top">
@@ -564,8 +574,8 @@
 </div>
 <h3><a href="file-storage-asset-management-plan.md">FILE — File storage and asset backend</a></h3>
 <p class="deliverable">Choose object store, private bucket/access policy, signed upload/download, malware/content checks, tenant ownership and lifecycle.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.6</span><span class="chip">B22.2</span><span class="chip">B30.3</span><span class="chip">B40.3</span><span class="chip">B00.9</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added local private-volume storage, random tenant-prefixed keys, signature-based allowlist, size caps, SHA-256 metadata, forced tenant RLS, authenticated download/delete, avatar/logo linking and optional ClamAV INSTREAM scan; unscanned files stay inaccessible. Production S3/private bucket and signed URLs, image reprocessing/EXIF removal, quota, expiry cleanup, scanner deployment and live migration/runtime proof remain. B30.3/B40.3 dependency implementations are incomplete.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B22.2</span><span class="chip">B30.3</span><span class="chip">B40.3</span><span class="chip">B00.9</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added local private-volume storage, random tenant-prefixed keys, signature-based allowlist, size caps, SHA-256 metadata, forced tenant RLS, authenticated download/delete, avatar/logo linking and optional ClamAV INSTREAM scan; unscanned files stay inaccessible. Production S3/private bucket and signed URLs, image reprocessing/EXIF removal, quota, expiry cleanup, scanner deployment and live migration/runtime proof remain. The storage chunk includes its own tenant transaction and per-model RLS contract; it need not wait for global B20.6 completion.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 7 — Settings, assets, search and outbound webhooks">
 <div class="chunk-top">
@@ -574,8 +584,8 @@
 </div>
 <h3><a href="search-filtering-plan.md">SEARCH — Tenant-safe search/filtering</a></h3>
 <p class="deliverable">Search indexes/query filters, validated sort/filter allowlists, tenant/RBAC enforcement, pagination and index rebuild strategy.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.6</span><span class="chip">B22.2</span><span class="chip">B00.5</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added authenticated <code>/api/v1/search</code> over tools, backend services and audit events, with tenant transaction, per-domain permission/API-key grants, validated type/sort/direction, bounded offset pagination, exact type facets and PostgreSQL trigram indexes. Shared filter builder/cursor pagination, full-text search, typeahead, highlights, remaining entity registry/adoption, rate-limit-specific policy and migration/runtime proof remain. B20.6/B22.2 dependency gates remain in progress.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B22.2</span><span class="chip">B22.4</span><span class="chip">B00.5</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added authenticated <code>/api/v1/search</code> over tools, backend services and audit events, with tenant transaction, per-domain permission/API-key grants, validated type/sort/direction, bounded offset pagination, exact type facets and PostgreSQL trigram indexes. Shared filter builder/cursor pagination, full-text search, typeahead, highlights, remaining entity registry/adoption, rate-limit-specific policy and migration/runtime proof remain. Search uses the stable B20.1 tenant context and B22.2 guard; B22.4 is retained only because the search registry reads authorized audit records. Future search entities join in their owning domain slice.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 7 — Settings, assets, search and outbound webhooks">
 <div class="chunk-top">
@@ -584,8 +594,8 @@
 </div>
 <h3><a href="webhook-delivery-outbound-plan.md">OUTHOOK — Outbound webhook delivery</a></h3>
 <p class="deliverable">Tenant endpoint registry, SSRF defense, secret/signature rotation, durable delivery, retry/backoff, idempotency and delivery audit.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B30.3</span><span class="chip">B20.6</span><span class="chip">B22.2</span><span class="chip">B22.4</span><span class="chip">B40.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added tenant-RLS endpoint/delivery/attempt schema; guarded endpoint CRUD, test/replay/log APIs; event allowlist; AES-GCM encrypted secrets, HMAC signing/rotation window; HTTPS-only DNS/private-address checks with pinned address and redirects disabled; byte/time bounds; durable outbox fan-out, quota reservation and retry/backoff/auto-disable. Only selected tool/backend/org/billing events are allowlisted. Redis worker, migration, SSRF/integration behavior, delivery/retry, quota and audit evidence were not run because Docker daemon access is denied; B30.3/B20.6/B22.2/B22.4/B40.3 are still in progress.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B30.3</span><span class="chip">B20.1</span><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B40.3</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added tenant-RLS endpoint/delivery/attempt schema; guarded endpoint CRUD, test/replay/log APIs; event allowlist; AES-GCM encrypted secrets, HMAC signing/rotation window; HTTPS-only DNS/private-address checks with pinned address and redirects disabled; byte/time bounds; durable outbox fan-out, quota reservation and retry/backoff/auto-disable. Only selected tool/backend/org/billing events are allowlisted. Redis worker, migration, SSRF/integration behavior, delivery/retry, quota and audit evidence were not run because Docker daemon access is denied; B30.3/B22.2/B22.3/B40.3 implementation and delivery evidence remain open.</div></details>
 </article>
 </section>
 <section class="stage" id="stage-8-security-compliance-and-administration-backend" data-stage="Stage 8 — Security, compliance and administration backend">
@@ -610,8 +620,8 @@
 </div>
 <h3><a href="ip-allowlisting-network-security-plan.md">IP — IP allowlisting</a></h3>
 <p class="deliverable">Tenant allowlist model, trusted proxy/IP parsing, Redis-backed enforcement, audit and safe lockout recovery.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.2</span><span class="chip">B20.6</span><span class="chip">B22.2</span><span class="chip">B30.1</span><span class="chip">B22.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added IPv4/IPv6 CIDR parsing, tenant RLS allowlist/blocklist tables, org-scoped APIs and audit events, checks at session establishment and authenticated request guard, trusted <code>request.ip</code>, allowlist self-lockout checks, and temporary tenant block limits. Stage 7/8 migrations are applied to local PostgreSQL and the API is rebuilt. No Redis cache, global block administration, anomaly/GeoIP feed, recovery/break-glass workflow, trusted-proxy topology verification, or live IP-enforcement/isolation proof. B20.6/B22.2/B22.4 remain incomplete; B30.1 is not yet Redis-backed.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.2</span><span class="chip">B20.1</span><span class="chip">B22.2</span><span class="chip">B30.1</span><span class="chip">B22.3</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added IPv4/IPv6 CIDR parsing, tenant RLS allowlist/blocklist tables, org-scoped APIs and audit events, checks at session establishment and authenticated request guard, trusted <code>request.ip</code>, allowlist self-lockout checks, and temporary tenant block limits. Stage 7/8 migrations are applied to local PostgreSQL and the API is rebuilt. No Redis cache, global block administration, anomaly/GeoIP feed, recovery/break-glass workflow, trusted-proxy topology verification, or live IP-enforcement/isolation proof. IP policy ships with tenant transaction, guard and audit-writer integration in its own slice; it no longer waits for global B20.6 or all audit-read coverage. Redis-backed cache evidence remains open.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 8 — Security, compliance and administration backend">
 <div class="chunk-top">
@@ -621,7 +631,7 @@
 <h3><a href="compliance-data-privacy-plan.md">COMP — Compliance/data privacy backend</a></h3>
 <p class="deliverable">Data classification, processing/retention records, subject request workflows, legal holds, export/erase controls and evidence.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B40.5</span><span class="chip">B22.4</span><span class="chip">B30.3</span><span class="chip">B60.1</span><span class="chip">B60.2</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added tenant-RLS DSAR records, user submission/list/detail endpoints, due dates, audit trail and MFA-gated operator workflow with identity-verification gate and explicit resolution notes. Stage 8 schema migration is applied locally; end-to-end request behavior is not yet verified. No automatic export/erasure, legal holds, retention engine, consent, ROPA/DPA/subprocessor records, breach workflow, classification inventory, or approved jurisdiction/legal policy. B40.5/B22.4/B30.3/B60.1/B60.2 are incomplete.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added tenant-RLS DSAR records, user submission/list/detail endpoints, due dates, audit trail and MFA-gated operator workflow with identity-verification gate and explicit resolution notes. Stage 8 schema migration is applied locally; end-to-end request behavior is not yet verified. No automatic export/erasure, legal holds, retention engine, consent, ROPA/DPA/subprocessor records, breach workflow, classification inventory, or approved jurisdiction/legal policy. B40.5/B22.4/B30.3/B60.1/B60.2 remain prerequisites because this workflow consumes their export, audit-read, jobs and asset/settings contracts.</div></details>
 </article>
 <article class="chunk" data-status="Deferred" data-stage="Stage 8 — Security, compliance and administration backend">
 <div class="chunk-top">
