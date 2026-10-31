@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { MembershipRole } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import { SessionService } from "../session/session.service";
 import { AuthMetricsService } from "./auth-metrics.service";
+import { EmailDeliveryService } from "../email/email-delivery.service";
 import { PasswordService } from "./password.service";
 import { TokenService, type AccessTokenPayload } from "./token.service";
 import { generateOrgSlug } from "./org-slug.util";
@@ -81,6 +83,7 @@ export class AuthService {
     private readonly passwordService: PasswordService,
     private readonly sessionService: SessionService,
     private readonly metrics: AuthMetricsService,
+    @Optional() private readonly email?: EmailDeliveryService,
   ) {}
 
   async login(
@@ -464,18 +467,13 @@ export class AuthService {
       await tx.passwordHistory.create({
         data: { userId: newUser.id, passwordHash },
       });
+      await this.email?.enqueue(tx, normalizedEmail, "verification", {
+        token: verificationToken,
+      });
 
       return newUser;
     });
 
-    // AUTH plan section 10: real delivery is the EMAIL module's job (not yet
-    // built). Logged at `info` so the token is recoverable in local/dev
-    // without an inbox; never logged in a way the structured-log redaction
-    // rules (gateway.module.ts) would need to intercept, since this is a
-    // one-time verification token, not a password or long-lived credential.
-    this.logger.log(
-      `[EMAIL STUB] Verification token for ${email}: ${verificationToken}`,
-    );
     this.metrics.registrationTotal.inc({ status: "success" });
 
     return {
@@ -566,17 +564,18 @@ export class AuthService {
     }
 
     const resetToken = this.generateSecureToken();
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordResetToken: this.hashToken(resetToken),
-        passwordResetExpiry: new Date(Date.now() + RESET_TOKEN_TTL_MS),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordResetToken: this.hashToken(resetToken),
+          passwordResetExpiry: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+        },
+      });
+      await this.email?.enqueue(tx, normalizedEmail, "password_reset", {
+        token: resetToken,
+      });
     });
-
-    this.logger.log(
-      `[EMAIL STUB] Password reset token for ${email}: ${resetToken}`,
-    );
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
@@ -756,17 +755,18 @@ export class AuthService {
     }
 
     const verificationToken = this.generateSecureToken();
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        verificationToken: this.hashToken(verificationToken),
-        verificationExpiry: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          verificationToken: this.hashToken(verificationToken),
+          verificationExpiry: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
+        },
+      });
+      await this.email?.enqueue(tx, normalizedEmail, "verification", {
+        token: verificationToken,
+      });
     });
-
-    this.logger.log(
-      `[EMAIL STUB] Resend verification token for ${email}: ${verificationToken}`,
-    );
   }
 
   private normalizeEmail(email: string): string {

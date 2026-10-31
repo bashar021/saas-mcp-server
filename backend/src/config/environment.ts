@@ -11,6 +11,22 @@ const optionalUrl = () =>
     z.string().url().optional(),
   );
 
+const optionalSmtpUrl = () =>
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .url()
+      .refine((value) => {
+        try {
+          return ["smtp:", "smtps:"].includes(new URL(value).protocol);
+        } catch {
+          return false;
+        }
+      })
+      .optional(),
+  );
+
 // PEM values in a .env file are conventionally written with literal `\n`
 // escapes on one line (a real newline would break most .env parsers); this
 // restores actual newlines before jose's importPKCS8/importSPKI parse the
@@ -35,6 +51,30 @@ const environmentSchema = z
       .default("development"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4100),
     DATABASE_URL: z.string().url(),
+    REDIS_URL: optionalUrl(),
+    JOBS_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    EMAIL_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    EMAIL_SMTP_URL: optionalSmtpUrl(),
+    EMAIL_FROM: z.string().email().default("no-reply@example.invalid"),
+    EMAIL_PAYLOAD_ENCRYPTION_KEY: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/i, "must be 64 hex characters (32 bytes)")
+      .default(
+        "00000000000000000000000000000000000000000000000000000000000000e4",
+      ),
+    EMAIL_PAYLOAD_ENCRYPTION_KEY_PREVIOUS: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z
+        .string()
+        .regex(/^[0-9a-f]{64}$/i)
+        .optional(),
+    ),
     // DB plan section 8 (Read Replica Routing): optional connection string for
     // ReadReplicaPrismaService. Unset in every environment without a replica —
     // the service falls back to the primary connection when this is absent.
@@ -198,6 +238,55 @@ const environmentSchema = z
     SAML_SP_ENTITY_ID: z.string().min(1).default("mcp-saas-sp"),
   })
   .superRefine((environment, context) => {
+    if (environment.NODE_ENV === "production" && !environment.EMAIL_ENABLED) {
+      context.addIssue({
+        code: "custom",
+        path: ["EMAIL_ENABLED"],
+        message: "production requires configured durable email delivery",
+      });
+    }
+    if (environment.NODE_ENV === "production" && environment.JOBS_ENABLED) {
+      const redisUrl = environment.REDIS_URL
+        ? new URL(environment.REDIS_URL)
+        : null;
+      if (redisUrl && redisUrl.protocol !== "rediss:") {
+        context.addIssue({
+          code: "custom",
+          path: ["REDIS_URL"],
+          message: "production Redis connections must use TLS (rediss://)",
+        });
+      }
+      if (redisUrl && !redisUrl.password) {
+        context.addIssue({
+          code: "custom",
+          path: ["REDIS_URL"],
+          message: "production Redis connections require authentication",
+        });
+      }
+      const smtpUrl = environment.EMAIL_SMTP_URL
+        ? new URL(environment.EMAIL_SMTP_URL)
+        : null;
+      if (smtpUrl && smtpUrl.protocol !== "smtps:") {
+        context.addIssue({
+          code: "custom",
+          path: ["EMAIL_SMTP_URL"],
+          message:
+            "production email transport must use implicit TLS (smtps://)",
+        });
+      }
+    }
+    if (
+      environment.NODE_ENV === "production" &&
+      environment.EMAIL_PAYLOAD_ENCRYPTION_KEY ===
+        "00000000000000000000000000000000000000000000000000000000000000e4"
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["EMAIL_PAYLOAD_ENCRYPTION_KEY"],
+        message:
+          "the local email encryption key must not be used in production",
+      });
+    }
     if (
       environment.NODE_ENV === "production" &&
       environment.CORS_ORIGINS.length === 0
@@ -207,6 +296,36 @@ const environmentSchema = z
         path: ["CORS_ORIGINS"],
         message: "at least one explicit origin is required in production",
       });
+    }
+    if (environment.JOBS_ENABLED && !environment.REDIS_URL) {
+      context.addIssue({
+        code: "custom",
+        path: ["REDIS_URL"],
+        message: "JOBS_ENABLED requires REDIS_URL",
+      });
+    }
+    if (environment.EMAIL_ENABLED) {
+      if (!environment.JOBS_ENABLED) {
+        context.addIssue({
+          code: "custom",
+          path: ["JOBS_ENABLED"],
+          message: "EMAIL_ENABLED requires JOBS_ENABLED",
+        });
+      }
+      if (!environment.EMAIL_SMTP_URL) {
+        context.addIssue({
+          code: "custom",
+          path: ["EMAIL_SMTP_URL"],
+          message: "EMAIL_ENABLED requires EMAIL_SMTP_URL",
+        });
+      }
+      if (!environment.EMAIL_PAYLOAD_ENCRYPTION_KEY) {
+        context.addIssue({
+          code: "custom",
+          path: ["EMAIL_PAYLOAD_ENCRYPTION_KEY"],
+          message: "EMAIL_ENABLED requires a 32-byte payload encryption key",
+        });
+      }
     }
     if (
       environment.NODE_ENV === "production" &&

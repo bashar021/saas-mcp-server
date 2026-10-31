@@ -31,6 +31,8 @@ import { GitHubOAuthProvider } from "./oauth/providers/github.provider";
 import { GoogleOAuthProvider } from "./oauth/providers/google.provider";
 import { SsoController } from "./sso/sso.controller";
 import { SsoService } from "./sso/sso.service";
+import { EmailModule } from "../email/email.module";
+import { EmailDeliveryService } from "../email/email-delivery.service";
 
 /**
  * AUTH plan section 22. `@Global` so `JwtVerificationService` is injectable
@@ -48,6 +50,7 @@ import { SsoService } from "./sso/sso.service";
  */
 @Global()
 @Module({
+  imports: [EmailModule],
   controllers: [
     AuthController,
     JwksController,
@@ -89,6 +92,7 @@ import { SsoService } from "./sso/sso.service";
     AuthService,
     DeviceFingerprintService,
     ApiKeyService,
+    EmailModule,
   ],
 })
 export class AuthModule {}

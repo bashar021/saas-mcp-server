@@ -1,41 +1,40 @@
 import { randomBytes, createHash } from "node:crypto";
-import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { Injectable, Optional, UnauthorizedException } from "@nestjs/common";
 import { PrismaService } from "../../database/prisma.service";
 import { AccountLinkingService } from "../account-linking.service";
 import { AuthService, type LoginOutcome } from "../auth.service";
 import { AuthMetricsService } from "../auth-metrics.service";
+import { EmailDeliveryService } from "../../email/email-delivery.service";
 
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 
-/**
- * AM plan section 8: fully self-contained except delivery — same
- * "[EMAIL STUB]" logging pattern AuthService already established for
- * verification/reset emails (EMAIL module doesn't exist).
- */
 @Injectable()
 export class MagicLinkService {
-  private readonly logger = new Logger(MagicLinkService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly accountLinking: AccountLinkingService,
     private readonly authService: AuthService,
     private readonly metrics: AuthMetricsService,
+    @Optional() private readonly email?: EmailDeliveryService,
   ) {}
 
   async request(email: string, ipAddress: string): Promise<void> {
     const normalizedEmail = email.toLowerCase().trim();
     const rawToken = randomBytes(32).toString("hex");
-    await this.prisma.magicLinkToken.create({
-      data: {
-        email: normalizedEmail,
-        tokenHash: this.hash(rawToken),
-        expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS),
-        ipAddress,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.magicLinkToken.create({
+        data: {
+          email: normalizedEmail,
+          tokenHash: this.hash(rawToken),
+          expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS),
+          ipAddress,
+        },
+      });
+      await this.email?.enqueue(tx, normalizedEmail, "magic_link", {
+        token: rawToken,
+      });
     });
     this.metrics.magicLinkTotal.inc({ status: "requested" });
-    this.logger.log(`[EMAIL STUB] Magic link token for ${email}: ${rawToken}`);
   }
 
   async consume(

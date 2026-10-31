@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { createDecipheriv, randomUUID } from "node:crypto";
 import { PrismaService } from "../src/database/prisma.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import type { AuthenticatedUser } from "../src/auth/interfaces/authenticated-user.interface";
@@ -10,6 +10,9 @@ import { SessionService } from "../src/session/session.service";
 import { MetricsService } from "../src/observability/metrics/metrics.service";
 import { AuthMetricsService } from "../src/auth/auth-metrics.service";
 import { ApiKeyService } from "../src/auth/api-key/api-key.service";
+import { EmailDeliveryService } from "../src/email/email-delivery.service";
+import { OutboxService } from "../src/jobs/outbox.service";
+import { loadEnvironment } from "../src/config/environment";
 
 describe("MT organization memberships and invitations (live database)", () => {
   let prisma: PrismaService;
@@ -25,6 +28,34 @@ describe("MT organization memberships and invitations (live database)", () => {
   let foreignOrgId: string;
   const createdOrgIds: string[] = [];
   const createdUserIds: string[] = [];
+
+  async function invitationToken(organizationId: string, actorUserId: string) {
+    const event = await prisma.outboxEvent.findFirstOrThrow({
+      where: {
+        organizationId,
+        actorUserId,
+        eventType: "email.delivery.requested",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const payload = event.payload as {
+      version: 1;
+      iv: string;
+      tag: string;
+      ciphertext: string;
+    };
+    const decipher = createDecipheriv(
+      "aes-256-gcm",
+      Buffer.from(loadEnvironment().EMAIL_PAYLOAD_ENCRYPTION_KEY, "hex"),
+      Buffer.from(payload.iv, "base64"),
+    );
+    decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
+    const clear = Buffer.concat([
+      decipher.update(Buffer.from(payload.ciphertext, "base64")),
+      decipher.final(),
+    ]).toString("utf8");
+    return (JSON.parse(clear) as { data: { token: string } }).data.token;
+  }
 
   const principal = (
     userId: string,
@@ -56,6 +87,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     service = new OrganizationsService(
       prisma,
       new ApiKeyService(prisma, authMetrics),
+      new EmailDeliveryService(new OutboxService(prisma)),
     );
     auth = new AuthService(
       prisma,
@@ -163,7 +195,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     );
     await service.acceptInvitation(
       principal(memberId, ownerOrgId, "MEMBER"),
-      firstInvitation.token,
+      await invitationToken(ownerOrgId, ownerId),
     );
     const newOrg = await service.create(owner, "Second organization");
     createdOrgIds.push(newOrg.id);
@@ -174,7 +206,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     );
     await service.acceptInvitation(
       principal(memberId, ownerOrgId, "OWNER"),
-      invitation.token,
+      await invitationToken(newOrg.id, ownerId),
     );
     const memberships = await service.listForUser(memberId);
     expect(memberships.map(({ organization }) => organization.id)).toEqual(
@@ -210,7 +242,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     await expect(
       service.acceptInvitation(
         principal(outsiderId, foreignOrgId, "MEMBER"),
-        invitation.token,
+        await invitationToken(foreignOrgId, ownerId),
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
@@ -223,7 +255,7 @@ describe("MT organization memberships and invitations (live database)", () => {
     );
     await service.acceptInvitation(
       principal(outsiderId, foreignOrgId, "MEMBER"),
-      invitation.token,
+      await invitationToken(foreignOrgId, ownerId),
     );
     await expect(
       service.updateMemberRole(

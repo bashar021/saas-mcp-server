@@ -12,6 +12,9 @@ import { BackendServicesModule } from "./backend-services/backend-services.modul
 import { PrivacyModule } from "./privacy/privacy.module";
 import { ToolModule } from "./tools/tool.module";
 import { McpModule } from "./mcp/mcp.module";
+import { RedisModule } from "./redis/redis.module";
+import { JobsModule } from "./jobs/jobs.module";
+import { EmailModule } from "./email/email.module";
 
 @Module({
   imports: [
@@ -28,6 +31,9 @@ import { McpModule } from "./mcp/mcp.module";
     PrivacyModule,
     ToolModule,
     McpModule,
+    RedisModule,
+    JobsModule,
+    EmailModule,
   ],
 })
 export class AppModule {}

@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Logger,
+  Optional,
   ServiceUnavailableException,
   VERSION_NEUTRAL,
 } from "@nestjs/common";
@@ -9,6 +10,8 @@ import { ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 import { Public } from "../auth/decorators/public.decorator";
 import { PrismaService } from "../database/prisma.service";
+import { RedisHealthService } from "../redis/redis.health";
+import { loadEnvironment } from "../config/environment";
 
 const LATENCY_WARNING_THRESHOLD_MS = 500;
 
@@ -26,6 +29,7 @@ interface ReadinessResponse {
       };
       replicationLagSeconds: number | null;
     };
+    redis?: { status: "ok" | "unavailable" };
   };
 }
 
@@ -36,7 +40,10 @@ interface ReadinessResponse {
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redis?: RedisHealthService,
+  ) {}
 
   @Get("live")
   live(): { status: "ok" } {
@@ -60,11 +67,26 @@ export class HealthController {
 
     const pool = await this.prisma.getConnectionPoolStats();
     const replicationLagSeconds = await this.prisma.getReplicationLagSeconds();
+    const redis = this.redis ? await this.redis.readiness() : undefined;
+    if (loadEnvironment().JOBS_ENABLED && redis?.status !== "ok") {
+      throw new ServiceUnavailableException({
+        status: "not_ready",
+        checks: { database: "ok", redis: "unavailable" },
+      });
+    }
+    const checks: ReadinessResponse["checks"] = {
+      database: { status: "ok", latencyMs, pool, replicationLagSeconds },
+      ...(redis?.configured
+        ? {
+            redis: {
+              status: redis.status === "ok" ? "ok" : "unavailable",
+            },
+          }
+        : {}),
+    };
     return {
       status: "ok",
-      checks: {
-        database: { status: "ok", latencyMs, pool, replicationLagSeconds },
-      },
+      checks,
     };
   }
 }

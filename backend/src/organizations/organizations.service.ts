@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import type { MembershipRole, Prisma } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
@@ -15,6 +16,7 @@ import type { CreateApiKeyDto } from "../auth/api-key/dto/create-api-key.dto";
 import { generateOrgSlug } from "../auth/org-slug.util";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
 import { isPermission, rolePermissions } from "../rbac/permissions";
+import { EmailDeliveryService } from "../email/email-delivery.service";
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -23,6 +25,7 @@ export class OrganizationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly apiKeys: ApiKeyService,
+    @Optional() private readonly email?: EmailDeliveryService,
   ) {}
 
   async create(user: AuthenticatedUser, name: string) {
@@ -223,7 +226,7 @@ export class OrganizationsService {
         throw new ConflictException(
           "A valid invitation already exists for this email",
         );
-      return tx.invitation.create({
+      const created = await tx.invitation.create({
         data: {
           email: email.trim(),
           normalizedEmail,
@@ -241,10 +244,20 @@ export class OrganizationsService {
           createdAt: true,
         },
       });
+      const organization = await tx.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { name: true },
+      });
+      await this.email?.enqueue(
+        tx,
+        normalizedEmail,
+        "invitation",
+        { token: rawToken, organizationName: organization.name },
+        { organizationId, actorUserId: actor.userId },
+      );
+      return created;
     });
-    // The token is returned once so the caller can deliver/copy the invitation.
-    // Only its SHA-256 hash is persisted; a future EMAIL module can deliver it.
-    return { ...invitation, token: rawToken };
+    return invitation;
   }
 
   async acceptInvitation(user: AuthenticatedUser, rawToken: string) {
