@@ -1,11 +1,22 @@
 # MCPRT — MCP Protocol Runtime
 
-**Status:** In progress (2026-10-31). Official SDK v2 sessionless Streamable HTTP endpoint and authenticated published-tool dispatch exist; SDK conformance, full isolated end-to-end HTTP tests, and deployed lifecycle verification remain open.
+**Status:** In progress (2026-10-31). Sessionless Streamable HTTP endpoint and authenticated published-tool dispatch exist using the official split MCP packages. Protocol conformance, full isolated end-to-end HTTP tests, and deployed lifecycle verification remain open.
 **Owner:** MCPRT. **Prerequisites:** TOOL, BACK, PII, AUTH, RBAC. **Scope:** expose the tenant-authorized published tool catalog and execute calls through BACK and PII.
 
 ## Design boundaries
 
-Use the official MCP SDK and protocol-compatible Streamable HTTP transport. Pin a reviewed SDK version when SCAF establishes package management; do not invent APIs before validating that version’s documentation. Keep request handling stateless unless protocol session requirements force bounded server-side state. Do not let tool definitions select arbitrary URLs, headers, credentials, or executable code.
+### Repository package decision — verified 2026-10-31
+
+The backend uses the official split TypeScript packages, not the monolithic `@modelcontextprotocol/sdk` package:
+
+- `@modelcontextprotocol/server` `^2.4.0` supplies `McpServer` and `fromJsonSchema` in `backend/src/mcp/mcp.controller.ts`.
+- `@modelcontextprotocol/node` `^2.1.2` supplies Node transport support imported by that controller.
+- `@modelcontextprotocol/express` `^2.0.2` is installed in `backend/package.json` but currently has no direct source import.
+- `@modelcontextprotocol/sdk` is not a dependency in `backend/package.json` or `backend/package-lock.json` and is not directly used by the application.
+
+Keep using the split packages already locked by the backend. Add the monolithic SDK only if a reviewed MCP runtime change needs an API that these packages do not expose; avoid installing overlapping package families without a compatibility reason. The installed server package currently exposes the protocol server API used by this implementation. Recheck package compatibility when updating these dependencies.
+
+Keep request handling stateless unless protocol session requirements force bounded server-side state. Do not let tool definitions select arbitrary URLs, headers, credentials, or executable code.
 
 ## Execution flow
 

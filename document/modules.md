@@ -43,7 +43,7 @@ Stage labels are scheduling groups. Use the dependency IDs below for the exact o
 | BACK | C | [backend-service-registry-proxy](backend-service-registry-proxy-plan.md) | TENANT, RBAC, GW, AUDIT | Pending |
 | PII | C | [privacy-pii-protection](privacy-pii-protection-plan.md) | BACK | Pending |
 | TOOL | C | [tool-registry-publishing](tool-registry-publishing-plan.md) | BACK, TENANT, RBAC, AUDIT | Pending |
-| MCPRT | C | [mcp-protocol-runtime](mcp-protocol-runtime-plan.md) | TOOL, BACK, PII, AUTH, RBAC | Pending |
+| MCPRT | C | [mcp-protocol-runtime](mcp-protocol-runtime-plan.md) | TOOL, BACK, PII, AUTH, RBAC | In progress |
 | REDIS | D | [redis-infrastructure-gap](redis-infrastructure-gap-plan.md) | GW | Pending |
 | ROPS | D | [redis-operations](redis-operations-plan.md) | REDIS | Pending |
 | JOBS | D | [background-job-infrastructure](background-job-infrastructure-plan.md) | REDIS, DB | Pending |
