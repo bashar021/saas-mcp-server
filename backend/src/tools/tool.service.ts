@@ -484,17 +484,20 @@ export class ToolService {
     const context = requireTenantContext();
     const normalizedName = normalizeToolName(toolName);
     if (context.role === "SYSTEM") {
+      await this.recordDeniedInvocation(context.userId, context.resolvedVia, "system_principal");
       throw new ForbiddenException(
         "System principal cannot execute tenant tools",
       );
     }
     if (!hasRolePermission(context.role, "tool:execute")) {
+      await this.recordDeniedInvocation(context.userId, context.resolvedVia, "role_permission_missing");
       throw new ForbiddenException("Principal cannot execute tools");
     }
     if (
       context.resolvedVia === "api_key" &&
       !context.permissions?.includes("tool:execute")
     ) {
+      await this.recordDeniedInvocation(context.userId, context.resolvedVia, "api_key_scope_missing");
       throw new ForbiddenException("API key is not scoped for tool execution");
     }
     const role = context.role as MembershipRole;
@@ -528,28 +531,29 @@ export class ToolService {
         }),
     );
     if (!tool || !tool.publications[0]) {
+      await this.recordDeniedInvocation(context.userId, context.resolvedVia, "published_tool_not_found");
       throw new NotFoundException("Published tool not found");
     }
 
     const publication = tool.publications[0];
     const version = publication.version;
     const snapshot = publication.executionSnapshot as Record<string, unknown>;
-    if (
-      snapshot.backendServiceId !== tool.backendServiceId ||
-      snapshot.backendBaseUrl !== tool.backendService.baseUrl ||
-      snapshot.authMode !== tool.backendService.authMode ||
-      snapshot.versionId !== version.id
-    ) {
-      throw new BadRequestException(
-        "Published execution configuration changed; publish a new version",
-      );
-    }
     const privacyPolicyId =
       typeof snapshot.privacyPolicyId === "string"
         ? snapshot.privacyPolicyId
         : undefined;
     const startedAt = Date.now();
     try {
+      if (
+        snapshot.backendServiceId !== tool.backendServiceId ||
+        snapshot.backendBaseUrl !== tool.backendService.baseUrl ||
+        snapshot.authMode !== tool.backendService.authMode ||
+        snapshot.versionId !== version.id
+      ) {
+        throw new BadRequestException(
+          "Published execution configuration changed; publish a new version",
+        );
+      }
       if (!validateJson(version.inputSchema, input)) {
         throw new BadRequestException("Tool input does not match its schema");
       }
@@ -642,5 +646,20 @@ export class ToolService {
     toolId: string,
   ): Promise<void> {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`tool-lifecycle:${organizationId}:${toolId}`}, 0))::text`;
+  }
+
+  private recordDeniedInvocation(actorId: string, resolvedVia: string, reasonCode: string) {
+    return this.audit.record({
+      actorId: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorId)
+        ? actorId
+        : undefined,
+      actorType: resolvedVia === "api_key" ? "api_key" : "user",
+      eventType: "tool.invocation.denied",
+      category: "TOOL",
+      severity: "HIGH",
+      outcome: "DENIED",
+      resourceType: "Tool",
+      metadata: { reasonCode },
+    });
   }
 }

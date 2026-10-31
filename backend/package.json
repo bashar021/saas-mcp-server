@@ -22,7 +22,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "db:seed": "prisma db seed",
-    "db:docs": "ts-node prisma/generate-schema-docs.ts"
+    "db:docs": "ts-node prisma/generate-schema-docs.ts",
+    "db:verify-rls": "node prisma/verify-rls-catalog.js"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

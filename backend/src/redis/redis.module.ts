@@ -16,7 +16,22 @@ class RedisLifecycle implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly client: Redis | null,
     private readonly queueConnection: Redis | null,
-  ) {}
+  ) {
+    for (const [name, connection] of [
+      ["client", client],
+      ["queue", queueConnection],
+    ] as const) {
+      connection?.on("error", (error: Error) => {
+        this.logger.warn(`Redis ${name} connection error: ${error.name}`);
+      });
+      connection?.on("reconnecting", (delay: number) => {
+        this.logger.warn(`Redis ${name} reconnect scheduled in ${delay}ms`);
+      });
+      connection?.on("ready", () => {
+        this.logger.log(`Redis ${name} connection ready`);
+      });
+    }
+  }
 
   async onModuleInit(): Promise<void> {
     if (!this.client || !loadEnvironment().JOBS_ENABLED) return;
@@ -42,8 +57,10 @@ const redisClient = environment.REDIS_URL
       maxRetriesPerRequest: null,
       enableReadyCheck: true,
       connectTimeout: 5_000,
-      retryStrategy: (attempt) =>
-        attempt > 10 ? null : Math.min(attempt * 250, 5_000),
+      // Keep recovering from a prolonged outage. Ending retries after ten
+      // attempts left the process permanently disconnected when Redis came
+      // back later; a capped interval bounds load while allowing recovery.
+      retryStrategy: (attempt) => Math.min(Math.max(attempt, 1) * 250, 5_000),
     })
   : null;
 const redisQueueConnection =

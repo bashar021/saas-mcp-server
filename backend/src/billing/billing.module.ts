@@ -5,9 +5,10 @@ import { BillingController } from "./billing.controller";
 import { BillingService } from "./billing.service";
 import { StripeApiClient } from "./stripe-api.client";
 import { StripeWebhookService } from "./stripe-webhook.service";
+import { AuditModule } from "../audit/audit.module";
 
 @Module({
-  imports: [JobsModule],
+  imports: [JobsModule, AuditModule],
   controllers: [BillingController],
   providers: [
     StripeApiClient,
@@ -22,5 +23,6 @@ import { StripeWebhookService } from "./stripe-webhook.service";
       },
     },
   ],
+  exports: [StripeWebhookService],
 })
 export class BillingModule {}

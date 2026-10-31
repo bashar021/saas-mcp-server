@@ -32,3 +32,8 @@ export class UpdateDsarAdminDto {
   @IsOptional() @IsString() @MaxLength(1000) reason?: string;
   @IsOptional() @IsString() @MaxLength(4000) resolutionNotes?: string;
 }
+
+export class ReactivateOrganizationDto {
+  @IsIn(["support_recovery", "billing_recovery", "security_review"])
+  reasonCode!: string;
+}

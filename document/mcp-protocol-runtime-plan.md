@@ -1,6 +1,14 @@
 # MCPRT — MCP Protocol Runtime
 
 **Status:** In progress (2026-10-31). Sessionless Streamable HTTP endpoint and authenticated published-tool dispatch exist using the official split MCP packages. Protocol conformance, full isolated end-to-end HTTP tests, and deployed lifecycle verification remain open.
+
+## Backend implementation update — 2026-11-01
+
+- B22.11 host checks now use configured `ALLOWED_HOSTS` plus the JWT issuer hostname; Origin checks use the configured CORS origin list. The endpoint remains stateless on the official Node Streamable HTTP transport, and each request closes the server and cancels upstream work when the client disconnects.
+- B22.12 now writes reason-code-only high-severity audit records for denied system principals, missing role/API-key execution grants, and unpublished tools. Successful/failed executions retain existing sanitized audit coverage.
+- B22.11 now closes the per-request MCP server in a `finally` block even when published-tool loading or tool registration fails; client disconnect cancellation remains attached for in-flight tool execution.
+- B22.12 now audits execution-snapshot mismatch failures through the same safe failure path as other tool invocation failures.
+- Protocol conformance/HTTP integration behavior and two-tenant live RLS evidence remain unverified; keep B22.11 and B22.12 In progress until those acceptance checks are recorded.
 **Owner:** MCPRT. **Prerequisites:** TOOL, BACK, PII, AUTH, RBAC. **Scope:** expose the tenant-authorized published tool catalog and execute calls through BACK and PII.
 
 ## Design boundaries

@@ -1,5 +1,7 @@
 # Onboarding & Setup Wizard — The First Five Minutes
 
+**Status:** In progress (2026-11-01). Ordered, versioned tenant progress and paid-plan validation are implemented; endpoint behavior/concurrency evidence remains open.
+
 ## Execution amendment — 2026-10-26
 
 - **Plan ID / stage:** ONBOARD / H; implementation remains pending unless the baseline below says partial.
@@ -8,6 +10,7 @@
 - **Fresh-start baseline:** As of the 2026-10-26 fresh-start reset ([plan-execution-contract.md](plan-execution-contract.md#scope-decision--fresh-start-no-existing-code-dependency-2026-10-26)), the only files under `mcp/` are `document/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `.gitignore`. This plan is a build spec for an empty filesystem — any references below to "current" source, pre-existing modules, 9-model schema, stub guard, or a running `compose.yaml` are historical; apply this plan to the greenfield build.
 - **Correction:** Persist server-side completion per tenant; UI progress cannot grant entitlements or bypass runtime policy. Billing onboarding is optional until billing launch.
 - **Acceptance gate:** Refresh, duplicate submission and two users editing onboarding recover consistently; users cannot complete steps for another organization.
+- **B70.4 implementation update — 2026-11-01:** The paid-plan step now requires a tenant-owned TRIALING/ACTIVE/PAST_DUE/PAUSED subscription whose product plan matches the organization’s reconciled plan. FREE remains valid without a paid subscription. Behavior/concurrency evidence remains open.
 - **Recovery gate:** Apply the rollout, rollback, tenant-isolation and test requirements in [plan-execution-contract.md](plan-execution-contract.md#delivery-gates). Capture evidence before marking this plan complete.
 
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.

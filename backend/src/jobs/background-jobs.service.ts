@@ -257,6 +257,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           role: "SYSTEM",
           resolvedVia: "job",
           resolvedAt: Date.now(),
+          correlationId: event.id,
         },
         work,
       );
@@ -280,6 +281,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         role: membership.role,
         resolvedVia: "job",
         resolvedAt: Date.now(),
+        correlationId: event.id,
       },
       work,
     );

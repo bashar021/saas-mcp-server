@@ -6,6 +6,12 @@
 
 B20.5 is the prerequisite only for RLS or query-path changes to pre-context auth reads (refresh-token hash, API-key hash, MFA challenge). B20.6 is limited to existing authenticated tenant queries. It does not wait for future BACK/TOOL/PII/AUDIT schemas. Every future domain implements its tenant transaction path in the same slice as its schema. B20.7 is the late MCP/worker propagation integration and does not gate schema or service development. Use the current dependency lanes in [modules.md](modules.md) and chunk statuses in [implementation-status.html](implementation-status.html); the 2026-10-26 reset note below is historical.
 
+## B20.6/B20.7 implementation update — 2026-11-01
+
+- Organization detail/member reads and user profile/notification preference reads now run inside `withTenantTransaction`; service calls bind user and organization IDs to the verified tenant principal. The cross-organization membership selector remains a deliberately authenticated identity/bootstrap read because it spans memberships by the signed-in user.
+- `TenantContextInterceptor` carries the server-generated request ID as audit correlation metadata. Background job context is constructed only after loading the durable outbox event, rechecking organization status and actor membership; the persisted outbox ID is the job correlation ID.
+- B20.6 remains in progress for the rest of the authenticated query inventory and two-tenant/missing-context integration evidence. B20.7 remains in progress pending forged-envelope, retry, disconnect and job-context integration evidence.
+
 - **Plan ID / stage:** TENANT / C; implementation remains pending unless the baseline below says partial.
 - **Required completed gates:** AUTH, DB. Dependencies refer to delivered interfaces in [modules.md](modules.md), not completed future feature catalogues.
 - **Scope owner:** Own organizationId migration, context propagation, transaction-scoped RLS wiring and the tenant model registry.

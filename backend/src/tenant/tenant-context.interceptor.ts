@@ -38,6 +38,7 @@ export class TenantContextInterceptor implements NestInterceptor {
       mergeMap((tenant) =>
         runHandler({
           ...tenant,
+          ...(typeof request.id === "string" ? { correlationId: request.id } : {}),
           ...(principal.permissions ? { permissions: principal.permissions } : {}),
         }),
       ),

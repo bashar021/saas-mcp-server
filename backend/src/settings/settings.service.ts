@@ -83,8 +83,8 @@ const DEFAULT_SECURITY_SETTINGS = {
   sessionTimeoutMinutes: 1440,
   passwordPolicy: {
     minLength: 8,
-    requireUppercase: false,
-    requireNumber: false,
+    requireUppercase: true,
+    requireNumber: true,
     requireSpecialChar: false,
   },
   ipAllowlistEnabled: false,
@@ -99,8 +99,9 @@ export class SettingsService {
   ) {}
 
   getProfile(userId: string) {
-    return this.prisma.user
-      .findFirst({
+    if (requireTenantContext().userId !== userId) throw new NotFoundException("Profile not found");
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const profile = await tx.user.findFirst({
         where: { id: userId, deletedAt: null },
         select: {
           id: true,
@@ -114,11 +115,10 @@ export class SettingsService {
           profileVersion: true,
           createdAt: true,
         },
-      })
-      .then((profile) => {
-        if (!profile) throw new NotFoundException("Profile not found");
-        return profile;
       });
+      if (!profile) throw new NotFoundException("Profile not found");
+      return profile;
+    });
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
@@ -183,15 +183,18 @@ export class SettingsService {
   }
 
   async getNotificationPreferences(userId: string) {
-    const row = await this.prisma.userNotificationPreference.upsert({
-      where: { userId },
-      create: { userId },
-      update: {},
+    if (requireTenantContext().userId !== userId) throw new NotFoundException("Preferences not found");
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const row = await tx.userNotificationPreference.upsert({
+        where: { userId },
+        create: { userId },
+        update: {},
+      });
+      const { id: _id, userId: _userId, ...preferences } = row;
+      void _id;
+      void _userId;
+      return { preferences, version: row.version, forcedOn: FORCED_ON };
     });
-    const { id: _id, userId: _userId, ...preferences } = row;
-    void _id;
-    void _userId;
-    return { preferences, version: row.version, forcedOn: FORCED_ON };
   }
 
   async updateNotificationPreferences(

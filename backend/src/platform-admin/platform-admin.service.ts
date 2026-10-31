@@ -24,6 +24,20 @@ const NEXT_STATUSES: Record<string, string[]> = {
 export class PlatformAdminService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async reactivateSuspendedOrganization(actorId: string, organizationId: string, reasonCode: string) {
+    return withOrganizationTransaction(this.prisma, organizationId, async (tx) => {
+      const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { status: true, deletedAt: true } });
+      if (!organization || organization.deletedAt) throw new NotFoundException("Organization not found");
+      if (organization.status !== "SUSPENDED") throw new ConflictException("Only suspended organizations can be reactivated");
+      await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${actorId}, true)`;
+      await tx.organization.update({ where: { id: organizationId }, data: { status: "ACTIVE" } });
+      await tx.auditEvent.create({ data: { organizationId, actorId, actorType: "platform_admin", eventType: "organization.reactivated", category: "ORGANIZATION", severity: "HIGH", resourceType: "Organization", resourceId: organizationId, metadata: { reasonCode } } });
+      await tx.outboxEvent.create({ data: { organizationId, actorUserId: actorId, eventType: "tenant.reactivated", schemaVersion: 1, payload: { organizationId } } });
+      await this.recordActionInTransaction(tx, actorId, "platform.organization.reactivated", "Organization", organizationId, { reasonCode });
+      return { id: organizationId, status: "ACTIVE" as const };
+    });
+  }
+
   async overview(actorId: string) {
     const [organizations, users, plans] = await Promise.all([
       this.prisma.organization.groupBy({

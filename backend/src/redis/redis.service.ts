@@ -9,6 +9,7 @@ import { REDIS_CLIENT } from "./redis.constants";
 import { MetricsService } from "../observability/metrics/metrics.service";
 
 const KEY_PREFIX = "mcp:v1:";
+const REDIS_PING_TIMEOUT_MS = 1_000;
 
 @Injectable()
 export class RedisService {
@@ -37,10 +38,28 @@ export class RedisService {
 
   async ping(): Promise<boolean> {
     if (!this.client) return false;
+    // ioredis queues commands while reconnecting when maxRetriesPerRequest is
+    // disabled for BullMQ. Do not let readiness wait on that offline queue.
+    if (this.client.status !== "ready" && this.client.status !== "wait") {
+      return false;
+    }
+    let timeout: NodeJS.Timeout | undefined;
     try {
-      return (await this.measure("ping", () => this.client!.ping())) === "PONG";
+      const ping = this.measure("ping", () => this.client!.ping());
+      const result = await Promise.race([
+        ping,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("redis_ping_timeout")),
+            REDIS_PING_TIMEOUT_MS,
+          );
+        }),
+      ]);
+      return result === "PONG";
     } catch {
       return false;
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   }
 

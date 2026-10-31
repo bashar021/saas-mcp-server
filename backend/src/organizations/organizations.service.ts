@@ -21,7 +21,8 @@ import { OutboxService } from "../jobs/outbox.service";
 import { loadEnvironment } from "../config/environment";
 import { QuotaService } from "../quotas/quota.service";
 import { EntitlementService } from "../catalog/entitlement.service";
-import { withOrganizationTransaction } from "../database/with-tenant-transaction";
+import { requireTenantContext } from "../database/tenant-context.store";
+import { withOrganizationTransaction, withTenantTransaction } from "../database/with-tenant-transaction";
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -70,6 +71,7 @@ export class OrganizationsService {
   }
 
   listForUser(userId: string, organizationId?: string) {
+    if (requireTenantContext().userId !== userId) throw new NotFoundException("Organization not found");
     return this.prisma.membership.findMany({
       where: {
         userId,
@@ -96,22 +98,20 @@ export class OrganizationsService {
   }
 
   async getForUser(userId: string, organizationId: string) {
-    await this.requireActiveMembership(userId, organizationId);
-    const organization = await this.prisma.organization.findFirst({
-      where: { id: organizationId, status: "ACTIVE", deletedAt: null },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        plan: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-        _count: { select: { memberships: { where: { status: "ACTIVE" } } } },
-      },
+    const context = requireTenantContext();
+    if (context.organizationId !== organizationId || context.userId !== userId) throw new NotFoundException("Organization not found");
+    return withTenantTransaction(this.prisma, async (tx) => {
+      await this.requireActiveMembership(userId, organizationId, tx);
+      const organization = await tx.organization.findFirst({
+        where: { id: organizationId, status: "ACTIVE", deletedAt: null },
+        select: {
+          id: true, name: true, slug: true, plan: true, status: true, createdAt: true, updatedAt: true,
+          _count: { select: { memberships: { where: { status: "ACTIVE" } } } },
+        },
+      });
+      if (!organization) throw new NotFoundException("Organization not found");
+      return organization;
     });
-    if (!organization) throw new NotFoundException("Organization not found");
-    return organization;
   }
 
   async update(user: AuthenticatedUser, organizationId: string, name: string) {
@@ -232,19 +232,18 @@ export class OrganizationsService {
   }
 
   async listMembers(user: AuthenticatedUser, organizationId: string) {
-    await this.requireActiveMembership(user.userId, organizationId);
-    return this.prisma.membership.findMany({
-      where: { organizationId, status: "ACTIVE" },
-      select: {
-        userId: true,
-        role: true,
-        status: true,
-        invitedAt: true,
-        joinedAt: true,
-        createdAt: true,
-        user: { select: { name: true, email: true, status: true } },
-      },
-      orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+    const context = requireTenantContext();
+    if (context.organizationId !== organizationId || context.userId !== user.userId) throw new NotFoundException("Organization not found");
+    return withTenantTransaction(this.prisma, async (tx) => {
+      await this.requireActiveMembership(user.userId, organizationId, tx);
+      return tx.membership.findMany({
+        where: { organizationId, status: "ACTIVE" },
+        select: {
+          userId: true, role: true, status: true, invitedAt: true, joinedAt: true, createdAt: true,
+          user: { select: { name: true, email: true, status: true } },
+        },
+        orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+      });
     });
   }
 

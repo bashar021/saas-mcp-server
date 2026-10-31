@@ -39,17 +39,22 @@ export class PasswordService {
     await argon2.hash(DUMMY_PASSWORD_FOR_TIMING, this.hashOptions);
   }
 
-  validateStrength(password: string): void {
+  validateStrength(
+    password: string,
+    policy: { minLength?: number; requireUppercase?: boolean; requireNumber?: boolean; requireSpecialChar?: boolean } = {},
+  ): void {
     const errors: string[] = [];
-    if (password.length < 8)
-      errors.push("Password must be at least 8 characters");
+    const minLength = policy.minLength ?? 8;
+    if (password.length < minLength)
+      errors.push(`Password must be at least ${minLength} characters`);
     if (password.length > 128)
       errors.push("Password must be at most 128 characters");
     if (!/[a-z]/.test(password))
       errors.push("Password must contain a lowercase letter");
-    if (!/[A-Z]/.test(password))
+    if ((policy.requireUppercase ?? true) && !/[A-Z]/.test(password))
       errors.push("Password must contain an uppercase letter");
-    if (!/[0-9]/.test(password)) errors.push("Password must contain a digit");
+    if ((policy.requireNumber ?? true) && !/[0-9]/.test(password)) errors.push("Password must contain a digit");
+    if (policy.requireSpecialChar && !/[^A-Za-z0-9]/.test(password)) errors.push("Password must contain a special character");
     if (errors.length > 0) throw new BadRequestException(errors);
   }
 }

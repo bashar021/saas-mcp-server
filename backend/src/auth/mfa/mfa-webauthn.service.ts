@@ -1,6 +1,7 @@
 import {
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@simplewebauthn/server";
 import { loadEnvironment } from "../../config/environment";
 import { PrismaService } from "../../database/prisma.service";
+import { AuditService } from "../../audit/audit.service";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
@@ -26,7 +28,7 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
  */
 @Injectable()
 export class MfaWebauthnService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly audit?: AuditService) {}
 
   private rpId(): string {
     return new URL(loadEnvironment().JWT_ISSUER).hostname;
@@ -99,6 +101,7 @@ export class MfaWebauthnService {
         transports: credential.transports ?? [],
       },
     });
+    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.enrolled", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: device.id, metadata: { reasonCode: "webauthn" } });
     return { deviceId: device.id };
   }
 
@@ -177,6 +180,7 @@ export class MfaWebauthnService {
     });
     if (!device) throw new NotFoundException("Security key not found");
     await this.prisma.mfaDevice.delete({ where: { id: deviceId } });
+    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.removed", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: deviceId, metadata: { reasonCode: "webauthn" } });
   }
 
   private async storeChallenge(

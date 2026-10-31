@@ -8,12 +8,13 @@
 - **Fresh-start baseline:** As of the 2026-10-26 fresh-start reset ([plan-execution-contract.md](plan-execution-contract.md#scope-decision--fresh-start-no-existing-code-dependency-2026-10-26)), the only files under `mcp/` are `document/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `.gitignore`. This plan is a build spec for an empty filesystem — any references below to "current" source, pre-existing modules, 9-model schema, stub guard, or a running `compose.yaml` are historical; apply this plan to the greenfield build.
 - **Correction:** Subscriptions read commercial catalogue; quota engine reads effective entitlement snapshots. Inbound receiver contract is needed before paid rollout; no circular compile-time service dependency.
 - **Acceptance gate:** Duplicate/out-of-order provider events converge to authoritative state; failed payment never silently grants paid access; cancellation and refunds reconcile.
+- **B50.1 implementation update — 2026-11-01:** Owner billing actions now write tenant audit records for checkout creation, cancel/resume/plan-change requests, portal creation and payment-method changes. Provider state remains webhook-authoritative; migration application, live Stripe checks and approved dunning policy remain open.
 - **Recovery gate:** Apply the rollout, rollback, tenant-isolation and test requirements in [plan-execution-contract.md](plan-execution-contract.md#delivery-gates). Capture evidence before marking this plan complete.
 
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
+> **Status**: In progress (2026-11-01). Tenant subscription/customer/payment APIs and request audit events exist; migration, live Stripe/dunning acceptance and reconciliation evidence remain open.
 > **Last updated**: 2026-10-26
 > **Scope**: Subscription creation, state machine, upgrades/downgrades with proration, cancellation, renewal, dunning, invoice history, payment method management, and the bridge between Stripe subscriptions and our OrgPlan enum  
 > **Depends on**: CAT, TENANT, JOBS, QUOTA; authoritative gates are listed above and in [modules.md](modules.md).

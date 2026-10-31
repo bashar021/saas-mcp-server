@@ -17,12 +17,18 @@ Lifecycle code depends on the durable outbox/worker contract (B30.3), tenant own
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
+> **Status**: In progress (2026-11-01). Platform-admin suspension recovery and durable lifecycle event emission are implemented; owner self-service recovery and downstream delivery verification remain open.
 > **Last updated**: 2026-10-26
 > **Scope**: Organization creation, onboarding, member management, plan changes, suspension, deletion, and the full tenant lifecycle state machine  
 > **Depends on**: TENANT, RBAC, JOBS, EMAIL, QUOTA; authoritative gates are listed above and in [modules.md](modules.md).
 > **Verified baseline**: See [current repository baseline](plan-execution-contract.md#current-repository-baseline). Dependencies described in the target sections below are proposed, except for the explicitly listed existing MCP modules.
 > **Tech stack**: NestJS 11 · Prisma 6 · PostgreSQL 17 · Redis · BullMQ · Resend/AWS SES · Handlebars · nanoid · argon2
+
+## B40.4 implementation update — 2026-11-01
+
+- Added a platform-admin/MFA-gated recovery action to reactivate a suspended organization after ordinary sessions were revoked. It accepts only a bounded reason code, updates the tenant row under its tenant transaction, writes tenant and platform audit records, and emits the existing durable `tenant.reactivated` event.
+- Recovery never resurrects a deactivated/deleted organization or restores revoked sessions/API keys; owners must authenticate again after reactivation.
+- Lifecycle state changes already emit `tenant.*` outbox events; the registered wildcard webhook consumer forwards only subscribed allowlisted events. Separate operational delivery verification and owner recovery UX remain open.
 
 ---
 

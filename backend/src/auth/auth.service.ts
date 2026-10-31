@@ -7,7 +7,7 @@ import {
   Optional,
   UnauthorizedException,
 } from "@nestjs/common";
-import type { MembershipRole } from "@prisma/client";
+import type { MembershipRole, Prisma } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import { SessionService } from "../session/session.service";
 import { AuthMetricsService } from "./auth-metrics.service";
@@ -19,6 +19,7 @@ import { TokenService, type AccessTokenPayload } from "./token.service";
 import { generateOrgSlug } from "./org-slug.util";
 import { IpSecurityService } from "../ip-security/ip-security.service";
 import { AuditService } from "../audit/audit.service";
+import { withOrganizationTransaction } from "../database/with-tenant-transaction";
 
 const LOGIN_LOCKOUT_THRESHOLD = 5;
 const LOGIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000;
@@ -128,14 +129,17 @@ export class AuthService {
 
     if (user.status === "SUSPENDED") {
       this.metrics.loginTotal.inc({ status: "account_suspended" });
+      await this.recordLoginOutcome(user.id, user.memberships[0]?.organizationId, "auth.login.failed", "account_suspended");
       throw new ForbiddenException("Account suspended. Contact support.");
     }
     if (user.status === "DEACTIVATED") {
       this.metrics.loginTotal.inc({ status: "invalid_credentials" });
+      await this.recordLoginOutcome(user.id, user.memberships[0]?.organizationId, "auth.login.failed", "account_inactive");
       throw new UnauthorizedException("Invalid email or password");
     }
     if (user.status === "PENDING_VERIFICATION") {
       this.metrics.loginTotal.inc({ status: "email_not_verified" });
+      await this.recordLoginOutcome(user.id, user.memberships[0]?.organizationId, "auth.login.failed", "verification_required");
       throw new ForbiddenException(
         "Please verify your email before logging in",
       );
@@ -146,6 +150,7 @@ export class AuthService {
         (user.lockedUntil.getTime() - Date.now()) / 60_000,
       );
       this.metrics.loginTotal.inc({ status: "account_locked" });
+      await this.recordLoginOutcome(user.id, user.memberships[0]?.organizationId, "auth.login.failed", "account_locked");
       throw new UnauthorizedException(
         `Account temporarily locked. Try again in ${minutesLeft} minutes.`,
       );
@@ -156,15 +161,10 @@ export class AuthService {
       password,
     );
     if (!isValid) {
-      const newAttempts = user.failedLoginAttempts + 1;
-      const lockUntil =
-        newAttempts >= LOGIN_LOCKOUT_THRESHOLD
-          ? new Date(Date.now() + LOGIN_LOCKOUT_DURATION_MS)
-          : null;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginAttempts: newAttempts, lockedUntil: lockUntil },
-      });
+      const lockUntil = await this.recordFailedPasswordAttempt(
+        user.id,
+        user.memberships[0]?.organizationId,
+      );
       if (lockUntil) {
         this.metrics.securityEventTotal.inc({ event: "account_locked" });
         this.logger.warn({
@@ -198,8 +198,10 @@ export class AuthService {
     );
     if (outcome.kind === "mfa_required") {
       this.metrics.loginTotal.inc({ status: "mfa_required" });
+      await this.recordLoginOutcome(user.id, membership.organizationId, "auth.login.mfa_required", "second_factor_required", "SUCCESS");
     } else {
       this.metrics.loginTotal.inc({ status: "success" });
+      await this.recordLoginOutcome(user.id, membership.organizationId, "auth.login.succeeded", "password", "SUCCESS");
       this.logger.log({
         event: "auth.login.success",
         userId: user.id,
@@ -274,7 +276,12 @@ export class AuthService {
     const refreshTokenTtlMs = meta.rememberMe
       ? this.tokenService.rememberMeRefreshTokenTtlMs
       : this.tokenService.refreshTokenTtlMs;
-    const refreshExpiresAt = new Date(Date.now() + refreshTokenTtlMs);
+    const now = Date.now();
+    const policy = await this.organizationSecurityPolicy(membership.organizationId);
+    const refreshExpiresAt = new Date(Math.min(
+      now + refreshTokenTtlMs,
+      now + policy.sessionTimeoutMinutes * 60_000,
+    ));
     const session = await this.sessionService.create({
       userId: user.id,
       organizationId: membership.organizationId,
@@ -631,7 +638,7 @@ export class AuthService {
       throw new UnauthorizedException("Invalid or expired reset token");
     }
 
-    this.passwordService.validateStrength(newPassword);
+    await this.validateUserPasswordPolicy(newPassword, user.memberships.map((membership) => membership.organizationId));
 
     for (const entry of user.passwordHistory) {
       if (await this.passwordService.verify(entry.passwordHash, newPassword)) {
@@ -780,7 +787,7 @@ export class AuthService {
       }
     }
 
-    this.passwordService.validateStrength(newPassword);
+    await this.validateUserPasswordPolicy(newPassword, user.memberships.map((membership) => membership.organizationId));
     for (const entry of user.passwordHistory) {
       if (await this.passwordService.verify(entry.passwordHash, newPassword)) {
         throw new ConflictException(
@@ -853,6 +860,110 @@ export class AuthService {
 
   private normalizeEmail(email: string): string {
     return email.toLowerCase().trim();
+  }
+
+  private async validateUserPasswordPolicy(password: string, organizationIds: string[]) {
+    const policies = await Promise.all([...new Set(organizationIds)].map(async (organizationId) =>
+      (await this.organizationSecurityPolicy(organizationId)).passwordPolicy,
+    ));
+    const effective = {
+      minLength: Math.max(8, ...policies.map((policy) => policy.minLength)),
+      requireUppercase: policies.some((policy) => policy.requireUppercase),
+      requireNumber: policies.some((policy) => policy.requireNumber),
+      requireSpecialChar: policies.some((policy) => policy.requireSpecialChar),
+    };
+    this.passwordService.validateStrength(password, effective);
+  }
+
+  private async organizationSecurityPolicy(organizationId: string) {
+    return withOrganizationTransaction(this.prisma, organizationId, async (tx) => {
+      const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { settings: true } });
+      const settings = organization?.settings && typeof organization.settings === "object" && !Array.isArray(organization.settings)
+        ? organization.settings as Record<string, unknown>
+        : {};
+      const security = settings.security && typeof settings.security === "object" && !Array.isArray(settings.security)
+        ? settings.security as Record<string, unknown>
+        : {};
+      const passwordPolicy = security.passwordPolicy && typeof security.passwordPolicy === "object" && !Array.isArray(security.passwordPolicy)
+        ? security.passwordPolicy as Record<string, unknown>
+        : {};
+      const numberOr = (value: unknown, fallback: number) => Number.isInteger(value) && Number(value) >= 8 && Number(value) <= 128 ? Number(value) : fallback;
+      const sessionTimeout = security.sessionTimeoutMinutes;
+      return {
+        sessionTimeoutMinutes: Number.isInteger(sessionTimeout) && Number(sessionTimeout) >= 15 && Number(sessionTimeout) <= 43200 ? Number(sessionTimeout) : 1440,
+        mfaRequired: security.mfaRequired === true,
+        passwordPolicy: {
+          minLength: numberOr(passwordPolicy.minLength, 8),
+          requireUppercase: typeof passwordPolicy.requireUppercase === "boolean" ? passwordPolicy.requireUppercase : true,
+          requireNumber: typeof passwordPolicy.requireNumber === "boolean" ? passwordPolicy.requireNumber : true,
+          requireSpecialChar: passwordPolicy.requireSpecialChar === true,
+        },
+      };
+    });
+  }
+
+  private async recordLoginOutcome(
+    userId: string,
+    organizationId: string | undefined,
+    eventType: string,
+    reasonCode: string,
+    outcome: "SUCCESS" | "FAILURE" = "FAILURE",
+  ): Promise<void> {
+    if (!organizationId) return;
+    await this.audit?.recordForOrganization(organizationId, {
+      actorId: userId,
+      actorType: "user",
+      eventType,
+      category: "AUTH",
+      severity: outcome === "FAILURE" ? "HIGH" : "INFO",
+      outcome,
+      resourceType: "user",
+      resourceId: userId,
+      metadata: { reasonCode },
+    });
+  }
+
+  /** Keep lockout state and its tenant audit event in one commit. Row locking
+   * makes simultaneous bad-password attempts count toward the same threshold. */
+  private recordFailedPasswordAttempt(
+    userId: string,
+    organizationId?: string,
+  ): Promise<Date | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { failedLoginAttempts: true },
+      });
+      if (!user) return null;
+      const newAttempts = user.failedLoginAttempts + 1;
+      const lockUntil =
+        newAttempts >= LOGIN_LOCKOUT_THRESHOLD
+          ? new Date(Date.now() + LOGIN_LOCKOUT_DURATION_MS)
+          : null;
+      await tx.user.update({
+        where: { id: userId },
+        data: { failedLoginAttempts: newAttempts, lockedUntil: lockUntil },
+      });
+      if (organizationId && this.audit) {
+        await this.audit.recordForOrganizationInTransaction(
+          tx,
+          organizationId,
+          {
+            actorId: userId,
+            actorType: "user",
+            eventType: "auth.login.failed",
+            category: "AUTH",
+            severity: lockUntil ? "HIGH" : "MEDIUM",
+            outcome: "FAILURE",
+            resourceType: "user",
+            resourceId: userId,
+            metadata: { reasonCode: "invalid_credentials" },
+          },
+        );
+      }
+      return lockUntil;
+    });
   }
 
   private generateSecureToken(): string {

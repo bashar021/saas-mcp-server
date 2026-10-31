@@ -28,12 +28,12 @@ export class McpController {
   ): Promise<void> {
     const environment = loadEnvironment();
     const issuerHost = new URL(environment.JWT_ISSUER).hostname;
-    const validateHost = hostHeaderValidation([
-      issuerHost,
-      "localhost",
-      "127.0.0.1",
-      "[::1]",
-    ]);
+    const allowedHosts = new Set(
+      [...environment.ALLOWED_HOSTS.split(","), issuerHost]
+        .map((host) => host.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    const validateHost = hostHeaderValidation([...allowedHosts]);
     const validateOrigin = originValidation(
       environment.CORS_ORIGINS.map((origin) => new URL(origin).hostname),
     );
@@ -44,7 +44,6 @@ export class McpController {
       return;
     }
 
-    const published = await this.tools.listPublished();
     const server = new McpServer({
       name: "project-sandy",
       version: environment.APP_VERSION,
@@ -55,49 +54,50 @@ export class McpController {
     };
     response.on("close", onResponseClose);
 
-    for (const tool of published) {
-      const activeVersion = tool.publications[0]?.version;
-      if (!activeVersion) continue;
-      server.registerTool(
-        tool.normalizedName,
-        {
-          title: tool.name,
-          description: tool.description,
-          inputSchema: fromJsonSchema(
-            activeVersion.inputSchema as Parameters<typeof fromJsonSchema>[0],
-          ),
-        },
-        async (input) => {
-          try {
-            const result = await this.tools.executePublished(
-              tool.normalizedName,
-              input,
-              abortController.signal,
-            );
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: JSON.stringify(result),
-                },
-              ],
-            };
-          } catch {
-            return {
-              content: [
-                { type: "text" as const, text: "Tool execution failed" },
-              ],
-              isError: true,
-            };
-          }
-        },
-      );
-    }
-
-    const transport = new NodeStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-    });
     try {
+      const published = await this.tools.listPublished();
+      for (const tool of published) {
+        const activeVersion = tool.publications[0]?.version;
+        if (!activeVersion) continue;
+        server.registerTool(
+          tool.normalizedName,
+          {
+            title: tool.name,
+            description: tool.description,
+            inputSchema: fromJsonSchema(
+              activeVersion.inputSchema as Parameters<typeof fromJsonSchema>[0],
+            ),
+          },
+          async (input) => {
+            try {
+              const result = await this.tools.executePublished(
+                tool.normalizedName,
+                input,
+                abortController.signal,
+              );
+              return {
+                content: [
+                  {
+                    type: "text" as const,
+                    text: JSON.stringify(result),
+                  },
+                ],
+              };
+            } catch {
+              return {
+                content: [
+                  { type: "text" as const, text: "Tool execution failed" },
+                ],
+                isError: true,
+              };
+            }
+          },
+        );
+      }
+
+      const transport = new NodeStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      });
       await server.connect(transport);
       await transport.handleRequest(request, response, request.body);
     } finally {

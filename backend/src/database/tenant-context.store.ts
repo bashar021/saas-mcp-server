@@ -17,6 +17,7 @@ export interface TenantContext {
   permissions?: string[];
   resolvedVia: TenantResolutionSource;
   resolvedAt: number;
+  correlationId?: string;
 }
 
 /** Undefined means no context was installed; null is an explicit public scope. */

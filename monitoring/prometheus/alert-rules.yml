@@ -109,3 +109,29 @@ groups:
           severity: high
         annotations:
           summary: "Prisma queries are failing"
+
+  - name: mcp-server-redis
+    rules:
+      - alert: RedisExporterDown
+        expr: up{job="redis"} == 0
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "Redis metrics exporter is unavailable"
+
+      - alert: RedisMemoryAbove80Percent
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.8
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "Redis memory usage is above 80% of its configured cap"
+
+      - alert: RedisRejectedConnections
+        expr: increase(redis_rejected_connections_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis rejected one or more connections in the last 5 minutes"
