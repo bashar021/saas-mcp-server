@@ -1,4 +1,5 @@
 import { Secret, TOTP } from "otpauth";
+import { createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { PrismaService } from "../src/database/prisma.service";
 import { AuthMetricsService } from "../src/auth/auth-metrics.service";
 import { MetricsService } from "../src/observability/metrics/metrics.service";
@@ -14,7 +15,15 @@ import { MfaTotpService } from "../src/auth/mfa/mfa-totp.service";
 import { RecoveryCodesService } from "../src/auth/mfa/recovery-codes.service";
 import { AuthGuard } from "../src/auth/auth.guard";
 import type { Reflector } from "@nestjs/core";
-import { Logger, type ExecutionContext } from "@nestjs/common";
+import { type ExecutionContext } from "@nestjs/common";
+import { runWithTenant } from "../src/database/tenant-context.store";
+import type { TenantContext } from "../src/database/tenant-context.store";
+import { AuditService } from "../src/audit/audit.service";
+import { EmailDeliveryService } from "../src/email/email-delivery.service";
+import { OutboxService } from "../src/jobs/outbox.service";
+import { loadEnvironment } from "../src/config/environment";
+import { MfaService } from "../src/auth/mfa/mfa.service";
+import { MfaWebauthnService } from "../src/auth/mfa/mfa-webauthn.service";
 
 /**
  * authentication-methods-plan.md sections 7, 8, 9: fully self-contained
@@ -30,8 +39,16 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
   let totpService: MfaTotpService;
   let recoveryCodesService: RecoveryCodesService;
   let guard: AuthGuard;
+  let authService: AuthService;
   let organizationId: string;
   let userId: string;
+  let tenantContext: TenantContext;
+  const magicLinkEmails: string[] = [];
+  const magicLinkedUserIds: string[] = [];
+  const magicLinkedOrganizationIds: string[] = [];
+  const magicLinkOutboxEventIds: string[] = [];
+
+  const inTenant = <T>(work: () => T): T => runWithTenant(tenantContext, work);
 
   function buildContext(request: Record<string, unknown>): ExecutionContext {
     return {
@@ -46,7 +63,11 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
     prisma = new PrismaService();
 
     const organization = await prisma.organization.create({
-      data: { name: "AM Core Test Org", slug: `am-core-test-${Date.now()}` },
+      data: {
+        name: "AM Core Test Org",
+        slug: `am-core-test-${Date.now()}`,
+        status: "ACTIVE",
+      },
     });
     organizationId = organization.id;
     const user = await prisma.user.create({
@@ -68,6 +89,16 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
         joinedAt: new Date(),
       },
     });
+    tenantContext = {
+      organizationId,
+      orgSlug: organization.slug,
+      orgPlan: organization.plan,
+      orgStatus: organization.status,
+      userId,
+      role: "OWNER",
+      resolvedVia: "jwt",
+      resolvedAt: Date.now(),
+    };
 
     const metricsService = new MetricsService();
     metricsService.onModuleInit();
@@ -80,18 +111,20 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
     await tokenService.onModuleInit();
     const sessionService = new SessionService(prisma);
     const accountLinkingService = new AccountLinkingService(prisma);
-    const authService = new AuthService(
+    authService = new AuthService(
       prisma,
       tokenService,
       undefined as never,
       sessionService,
       authMetrics,
     );
+    const emailDelivery = new EmailDeliveryService(new OutboxService(prisma));
     magicLinkService = new MagicLinkService(
       prisma,
       accountLinkingService,
       authService,
       authMetrics,
+      emailDelivery,
     );
 
     const encryptionService = new EncryptionService();
@@ -111,9 +144,29 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
   });
 
   afterAll(async () => {
+    await prisma.mfaChallenge.deleteMany({
+      where: { userId, organizationId },
+    });
     await prisma.recoveryCode.deleteMany({ where: { userId } });
     await prisma.mfaDevice.deleteMany({ where: { userId } });
-    await prisma.magicLinkToken.deleteMany({});
+    await prisma.magicLinkToken.deleteMany({
+      where: { email: { in: magicLinkEmails } },
+    });
+    if (magicLinkedUserIds.length) {
+      await prisma.user.deleteMany({
+        where: { id: { in: magicLinkedUserIds } },
+      });
+    }
+    if (magicLinkedOrganizationIds.length) {
+      await prisma.organization.deleteMany({
+        where: { id: { in: magicLinkedOrganizationIds } },
+      });
+    }
+    if (magicLinkOutboxEventIds.length) {
+      await prisma.outboxEvent.deleteMany({
+        where: { id: { in: magicLinkOutboxEventIds } },
+      });
+    }
     await prisma.apiKey.deleteMany({ where: { organizationId } });
     await prisma.membership.deleteMany({ where: { organizationId } });
     await prisma.user.deleteMany({ where: { id: userId } });
@@ -127,7 +180,7 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
         organizationId,
         userId,
         "CI test key",
-        ["tools:read"],
+        ["tool:execute"],
       );
       expect(created.key).toMatch(/^mcp_(live|dev)_/);
 
@@ -166,18 +219,41 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
   });
 
   describe("Magic Link", () => {
-    const logSpy = jest.spyOn(Logger.prototype, "log");
-
     it("requests a link, consumes the logged token exactly once, and rejects a second use", async () => {
-      logSpy.mockClear();
       const email = `magiclink-${Date.now()}@example.com`;
+      magicLinkEmails.push(email);
+      const requestedAt = new Date();
       await magicLinkService.request(email, "127.0.0.1");
 
-      const logged = logSpy.mock.calls
-        .map((call) => String(call[0]))
-        .find((line) => line.includes("[EMAIL STUB] Magic link token"));
-      expect(logged).toBeDefined();
-      const token = logged!.split(": ").pop()!.trim();
+      const event = await prisma.outboxEvent.findFirstOrThrow({
+        where: {
+          eventType: "email.delivery.requested",
+          createdAt: { gte: requestedAt },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      });
+      magicLinkOutboxEventIds.push(event.id);
+      const payload = event.payload as {
+        iv: string;
+        tag: string;
+        ciphertext: string;
+      };
+      const decipher = createDecipheriv(
+        "aes-256-gcm",
+        Buffer.from(loadEnvironment().EMAIL_PAYLOAD_ENCRYPTION_KEY, "hex"),
+        Buffer.from(payload.iv, "base64"),
+      );
+      decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
+      const clear = Buffer.concat([
+        decipher.update(Buffer.from(payload.ciphertext, "base64")),
+        decipher.final(),
+      ]).toString("utf8");
+      const emailPayload = JSON.parse(clear) as {
+        to: string;
+        data: { token: string };
+      };
+      expect(emailPayload.to).toBe(email);
+      const token = emailPayload.data.token;
       expect(token).toMatch(/^[0-9a-f]{64}$/);
 
       const outcome = await magicLinkService.consume(token, {
@@ -187,6 +263,8 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
       expect(outcome.kind).toBe("success");
       if (outcome.kind !== "success") throw new Error("expected success");
       expect(outcome.loginResult.user.email).toBe(email);
+      magicLinkedUserIds.push(outcome.loginResult.user.id);
+      magicLinkedOrganizationIds.push(outcome.loginResult.organization.id);
 
       await expect(
         magicLinkService.consume(token, {
@@ -198,6 +276,7 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
 
     it("rejects an expired token", async () => {
       const email = `magiclink-expired-${Date.now()}@example.com`;
+      magicLinkEmails.push(email);
       const { createHash, randomBytes } = await import("node:crypto");
       const rawToken = randomBytes(32).toString("hex");
       await prisma.magicLinkToken.create({
@@ -218,17 +297,17 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
 
   describe("TOTP MFA", () => {
     it("enrolls, confirms with a real generated code, issues recovery codes, verifies live, and rejects anti-replay", async () => {
-      const setup = await totpService.setup(userId, "totp-test@example.com");
+      const setup = await inTenant(() =>
+        totpService.setup(userId, "totp-test@example.com"),
+      );
       const totp = new TOTP({
         secret: Secret.fromBase32(setup.secret),
         period: 30,
       });
       const code = totp.generate();
 
-      const { recoveryCodes } = await totpService.confirmSetup(
-        userId,
-        setup.deviceId,
-        code,
+      const { recoveryCodes } = await inTenant(() =>
+        totpService.confirmSetup(userId, setup.deviceId, code),
       );
       expect(recoveryCodes).toHaveLength(10);
       expect(recoveryCodes[0]).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
@@ -238,31 +317,126 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
       // yield the identical code (same 30s window), which anti-replay
       // would correctly reject as a repeat rather than a fresh login.
       const freshCode = totp.generate({ timestamp: Date.now() + 30_000 });
-      const verified = await totpService.verify(userId, freshCode);
+      const verified = await prisma.$transaction((tx) =>
+        totpService.verify(userId, freshCode, tx),
+      );
       expect(verified).toBe(true);
 
       // Anti-replay: the SAME code must not verify a second time.
-      const replayed = await totpService.verify(userId, freshCode);
+      const replayed = await prisma.$transaction((tx) =>
+        totpService.verify(userId, freshCode, tx),
+      );
       expect(replayed).toBe(false);
 
-      const recoveryVerified = await recoveryCodesService.verify(
-        userId,
-        recoveryCodes[0],
+      const recoveryVerified = await prisma.$transaction((tx) =>
+        recoveryCodesService.verify(userId, recoveryCodes[0], tx),
       );
       expect(recoveryVerified).toBe(true);
       // Single-use: the same recovery code cannot be used twice.
-      const recoveryReplay = await recoveryCodesService.verify(
-        userId,
-        recoveryCodes[0],
+      const recoveryReplay = await prisma.$transaction((tx) =>
+        recoveryCodesService.verify(userId, recoveryCodes[0], tx),
       );
       expect(recoveryReplay).toBe(false);
     });
 
     it("rejects an invalid TOTP code at confirm time", async () => {
-      const setup = await totpService.setup(userId, "totp-test-2@example.com");
+      const setup = await inTenant(() =>
+        totpService.setup(userId, "totp-test-2@example.com"),
+      );
       await expect(
-        totpService.confirmSetup(userId, setup.deviceId, "000000"),
+        inTenant(() =>
+          totpService.confirmSetup(userId, setup.deviceId, "000000"),
+        ),
       ).rejects.toThrow("Invalid verification code");
+    });
+
+    it("rolls back enrollment and recovery codes when the audit write fails", async () => {
+      const setup = await inTenant(() =>
+        totpService.setup(userId, "totp-audit-failure@example.com"),
+      );
+      const totp = new TOTP({ secret: Secret.fromBase32(setup.secret) });
+      const failingAudit = {
+        recordInTransaction: jest
+          .fn()
+          .mockRejectedValue(new Error("audit unavailable")),
+      } as unknown as AuditService;
+      const serviceWithFailingAudit = new MfaTotpService(
+        prisma,
+        new EncryptionService(),
+        recoveryCodesService,
+        failingAudit,
+      );
+
+      await expect(
+        inTenant(() =>
+          serviceWithFailingAudit.confirmSetup(
+            userId,
+            setup.deviceId,
+            totp.generate(),
+          ),
+        ),
+      ).rejects.toThrow("audit unavailable");
+
+      const device = await prisma.mfaDevice.findUniqueOrThrow({
+        where: { id: setup.deviceId },
+      });
+      expect(device.verified).toBe(false);
+      expect(device.counter).toBe(0);
+      expect(await prisma.recoveryCode.count({ where: { userId } })).toBe(0);
+    });
+
+    it("rolls back factor replay state and challenge consumption when the success audit fails", async () => {
+      const setup = await inTenant(() =>
+        totpService.setup(userId, "totp-login-transaction@example.com"),
+      );
+      const totp = new TOTP({ secret: Secret.fromBase32(setup.secret) });
+      await inTenant(() =>
+        totpService.confirmSetup(userId, setup.deviceId, totp.generate()),
+      );
+      const before = await prisma.mfaDevice.findUniqueOrThrow({
+        where: { id: setup.deviceId },
+      });
+      const mfaToken = randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(mfaToken).digest("hex");
+      const challenge = await prisma.mfaChallenge.create({
+        data: {
+          userId,
+          organizationId,
+          tokenHash,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+      const failingAudit = {
+        recordForOrganizationInTransaction: jest
+          .fn()
+          .mockRejectedValue(new Error("audit unavailable")),
+      } as unknown as AuditService;
+      const mfaService = new MfaService(
+        prisma,
+        authService,
+        totpService,
+        new MfaWebauthnService(prisma),
+        recoveryCodesService,
+        new AuthMetricsService(new MetricsService()),
+        failingAudit,
+      );
+
+      await expect(
+        mfaService.completeChallenge(
+          mfaToken,
+          "totp",
+          { code: totp.generate({ timestamp: Date.now() + 30_000 }) },
+          { ipAddress: "127.0.0.1", userAgent: "mfa-transaction-test" },
+        ),
+      ).rejects.toThrow("audit unavailable");
+
+      const [after, challengeAfter] = await Promise.all([
+        prisma.mfaDevice.findUniqueOrThrow({ where: { id: setup.deviceId } }),
+        prisma.mfaChallenge.findUniqueOrThrow({ where: { id: challenge.id } }),
+      ]);
+      expect(after.counter).toBe(before.counter);
+      expect(challengeAfter.consumedAt).toBeNull();
+      await prisma.mfaChallenge.delete({ where: { id: challenge.id } });
     });
   });
 });

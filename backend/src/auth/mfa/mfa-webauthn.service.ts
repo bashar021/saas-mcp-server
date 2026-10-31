@@ -15,9 +15,11 @@ import {
   type RegistrationResponseJSON,
   type WebAuthnCredential,
 } from "@simplewebauthn/server";
+import type { Prisma } from "@prisma/client";
 import { loadEnvironment } from "../../config/environment";
 import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../../audit/audit.service";
+import { withTenantTransaction } from "../../database/with-tenant-transaction";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
@@ -28,7 +30,10 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
  */
 @Injectable()
 export class MfaWebauthnService {
-  constructor(private readonly prisma: PrismaService, @Optional() private readonly audit?: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly audit?: AuditService,
+  ) {}
 
   private rpId(): string {
     return new URL(loadEnvironment().JWT_ISSUER).hostname;
@@ -89,20 +94,31 @@ export class MfaWebauthnService {
     }
 
     const { credential } = verification.registrationInfo;
-    const device = await this.prisma.mfaDevice.create({
-      data: {
-        userId,
-        type: "WEBAUTHN",
-        name,
-        verified: true,
-        credentialId: credential.id,
-        publicKey: Buffer.from(credential.publicKey).toString("base64url"),
-        counter: credential.counter,
-        transports: credential.transports ?? [],
-      },
+    return withTenantTransaction(this.prisma, async (tx) => {
+      const device = await tx.mfaDevice.create({
+        data: {
+          userId,
+          type: "WEBAUTHN",
+          name,
+          verified: true,
+          credentialId: credential.id,
+          publicKey: Buffer.from(credential.publicKey).toString("base64url"),
+          counter: credential.counter,
+          transports: credential.transports ?? [],
+        },
+      });
+      await this.audit?.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: "auth.mfa.device.enrolled",
+        category: "AUTH",
+        severity: "HIGH",
+        resourceType: "MfaDevice",
+        resourceId: device.id,
+        metadata: { reasonCode: "webauthn" },
+      });
+      return { deviceId: device.id };
     });
-    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.enrolled", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: device.id, metadata: { reasonCode: "webauthn" } });
-    return { deviceId: device.id };
   }
 
   async generateAuthenticationOptions(
@@ -128,9 +144,11 @@ export class MfaWebauthnService {
   async verifyAuthentication(
     userId: string,
     response: AuthenticationResponseJSON,
+    tx?: Prisma.TransactionClient,
   ): Promise<boolean> {
-    const challenge = await this.consumeChallenge(userId);
-    const device = await this.prisma.mfaDevice.findFirst({
+    const db = tx ?? this.prisma;
+    const challenge = await this.consumeChallenge(userId, tx);
+    const device = await db.mfaDevice.findFirst({
       where: {
         userId,
         type: "WEBAUTHN",
@@ -164,14 +182,14 @@ export class MfaWebauthnService {
 
     if (!verification.verified) return false;
 
-    await this.prisma.mfaDevice.update({
-      where: { id: device.id },
+    const changed = await db.mfaDevice.updateMany({
+      where: { id: device.id, counter: device.counter },
       data: {
         counter: verification.authenticationInfo.newCounter,
         lastUsedAt: new Date(),
       },
     });
-    return true;
+    return changed.count === 1;
   }
 
   async disable(userId: string, deviceId: string): Promise<void> {
@@ -179,8 +197,19 @@ export class MfaWebauthnService {
       where: { id: deviceId, userId, type: "WEBAUTHN" },
     });
     if (!device) throw new NotFoundException("Security key not found");
-    await this.prisma.mfaDevice.delete({ where: { id: deviceId } });
-    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.removed", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: deviceId, metadata: { reasonCode: "webauthn" } });
+    await withTenantTransaction(this.prisma, async (tx) => {
+      await tx.mfaDevice.delete({ where: { id: deviceId } });
+      await this.audit?.recordInTransaction(tx, {
+        actorId: userId,
+        actorType: "user",
+        eventType: "auth.mfa.device.removed",
+        category: "AUTH",
+        severity: "HIGH",
+        resourceType: "MfaDevice",
+        resourceId: deviceId,
+        metadata: { reasonCode: "webauthn" },
+      });
+    });
   }
 
   private async storeChallenge(
@@ -199,15 +228,24 @@ export class MfaWebauthnService {
     });
   }
 
-  private async consumeChallenge(userId: string): Promise<string> {
-    const record = await this.prisma.webauthnChallenge.findFirst({
+  private async consumeChallenge(
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<string> {
+    const db = tx ?? this.prisma;
+    const record = await db.webauthnChallenge.findFirst({
       where: { userId, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
     });
     if (!record) {
       throw new UnauthorizedException("No pending WebAuthn ceremony");
     }
-    await this.prisma.webauthnChallenge.delete({ where: { id: record.id } });
+    const consumed = await db.webauthnChallenge.deleteMany({
+      where: { id: record.id, userId, expiresAt: { gt: new Date() } },
+    });
+    if (consumed.count !== 1) {
+      throw new UnauthorizedException("No pending WebAuthn ceremony");
+    }
     return record.challenge;
   }
 }
