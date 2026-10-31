@@ -15,6 +15,7 @@ import {
 } from "jose";
 import type { MembershipRole } from "@prisma/client";
 import { loadEnvironment } from "../config/environment";
+import { exportPublicJwks, parseJwtKeyRing } from "./jwt-key-ring";
 
 const VALID_ROLES = new Set<string>(["OWNER", "ADMIN", "MEMBER", "VIEWER"]);
 
@@ -70,6 +71,13 @@ export class JwtVerificationService implements OnModuleInit {
       return;
     }
 
+    if (environment.JWT_KEY_RING_JSON) {
+      const ring = parseJwtKeyRing(environment.JWT_KEY_RING_JSON);
+      this.setLocalJwks(await exportPublicJwks(ring));
+      this.logger.log("Local JWT verification key ring configured");
+      return;
+    }
+
     if (environment.JWT_PUBLIC_KEY_PEM) {
       const publicKey = await importSPKI(
         environment.JWT_PUBLIC_KEY_PEM,
@@ -104,7 +112,14 @@ export class JwtVerificationService implements OnModuleInit {
    * own tokens without requiring a round-trip through a JWKS HTTP endpoint.
    */
   setDevelopmentJwks(jwk: JWK): void {
-    const jwks = createLocalJWKSet({ keys: [jwk] });
+    this.setLocalJwks([jwk]);
+    this.logger.warn(
+      "JWT verification bound to an ephemeral in-process key (development only).",
+    );
+  }
+
+  setLocalJwks(keys: JWK[]): void {
+    const jwks = createLocalJWKSet({ keys });
     this.verify = (token) =>
       jwtVerify(token, jwks, {
         issuer: this.issuer,
@@ -112,9 +127,6 @@ export class JwtVerificationService implements OnModuleInit {
         algorithms: ["RS256"],
         clockTolerance: 30,
       });
-    this.logger.warn(
-      "JWT verification bound to an ephemeral in-process key (development only).",
-    );
   }
 
   async verifyAccessToken(token: string): Promise<McpAccessTokenClaims> {

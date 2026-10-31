@@ -2860,3 +2860,9 @@ COOKIE_DOMAIN=""                 # Empty for exact origin binding
 > **Dependencies**: Module 1 (Multi-Tenancy) must provide `User`, `Organization`, and `Membership` models before sessions can be created. Module 2 (Authentication Methods) provides the login flows that issue the tokens described here. This module provides the token infrastructure that both modules consume.
 
 > **Next Steps**: Review this plan alongside Module 1 and Module 2 plans, then begin with Phase S1 (Redis + Token Service). The existing `RequestTokenGuard` remains active until Phase S3.8 swaps it behind a feature flag.
+
+### Backend implementation note — key rotation (2026-10-31)
+
+The backend supports a deployment-injected `JWT_KEY_RING_JSON` with one active private key and one or more public verification keys. Each entry has a unique `kid`; a previous key may specify `verifyUntil`. The same ring is loaded by the signer and local verifier, published at `/.well-known/jwks.json`, and checked at startup for active private/public key-pair consistency. All replicas must receive the same ring version. `JWT_JWKS_URI` remains available for external identity-provider verification.
+
+Rotation is a secret-store deployment operation: generate a new key pair; first distribute a ring containing the old active key and new public key to every replica; confirm JWKS has both keys; switch `activeKid` and update the matching active private key across replicas; retain the old public key through the maximum access-token lifetime plus verifier cache/clock tolerance; then remove it. Roll back by restoring the prior ring version. Do not automate key generation in each app process: independent per-instance keys would cause intermittent token failures. Secret-manager provisioning, scheduled rotation, and a live multi-replica rotation/rollback drill remain deployment tasks. This supersedes the earlier in-process 90-day cron sketch.

@@ -11,8 +11,13 @@ import {
 import type { MembershipRole } from "@prisma/client";
 import { loadEnvironment } from "../config/environment";
 import { JwtVerificationService } from "./jwt-verification.service";
+import {
+  exportPublicJwks,
+  parseJwtKeyRing,
+  validateActiveKeyPair,
+} from "./jwt-key-ring";
 
-const KEY_ID = "mcp-key-1";
+const LEGACY_KEY_ID = "mcp-key-1";
 
 export interface AccessTokenPayload {
   sub: string;
@@ -46,6 +51,8 @@ export class TokenService implements OnModuleInit {
 
   private privateKey: CryptoKey | null = null;
   private publicJwk: JWK | null = null;
+  private publicJwks: JWK[] = [];
+  private activeKid = LEGACY_KEY_ID;
 
   constructor(private readonly jwtVerificationService: JwtVerificationService) {
     const environment = loadEnvironment();
@@ -61,6 +68,20 @@ export class TokenService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     const environment = loadEnvironment();
 
+    if (environment.JWT_KEY_RING_JSON) {
+      const ring = parseJwtKeyRing(environment.JWT_KEY_RING_JSON);
+      this.privateKey = await validateActiveKeyPair(ring);
+      this.activeKid = ring.activeKid;
+      this.publicJwks = await exportPublicJwks(ring);
+      this.publicJwk =
+        this.publicJwks.find((key) => key.kid === ring.activeKid) ?? null;
+      this.jwtVerificationService.setLocalJwks(this.publicJwks);
+      this.logger.log(
+        `Loaded JWT key ring (${this.publicJwks.length} verification keys)`,
+      );
+      return;
+    }
+
     if (environment.JWT_PRIVATE_KEY_PEM) {
       this.privateKey = await importPKCS8(
         environment.JWT_PRIVATE_KEY_PEM,
@@ -72,6 +93,7 @@ export class TokenService implements OnModuleInit {
           "RS256",
         );
         this.publicJwk = await this.toSigningJwk(publicKey);
+        this.publicJwks = [this.publicJwk];
       }
       this.logger.log("Loaded RS256 signing key from environment");
       return;
@@ -91,6 +113,7 @@ export class TokenService implements OnModuleInit {
     });
     this.privateKey = privateKey;
     this.publicJwk = await this.toSigningJwk(publicKey);
+    this.publicJwks = [this.publicJwk];
     this.jwtVerificationService.setDevelopmentJwks(this.publicJwk);
     this.logger.warn("Generated ephemeral RS256 key pair (development only)");
   }
@@ -107,7 +130,7 @@ export class TokenService implements OnModuleInit {
       sid: payload.sid,
       email: payload.email,
     })
-      .setProtectedHeader({ alg: "RS256", kid: KEY_ID })
+      .setProtectedHeader({ alg: "RS256", kid: this.activeKid })
       .setSubject(payload.sub)
       .setIssuer(this.issuer)
       .setAudience(this.audience)
@@ -145,12 +168,12 @@ export class TokenService implements OnModuleInit {
 
   /** `/.well-known/jwks.json` — public key only, never the private key. */
   getPublicJwks(): { keys: JWK[] } {
-    return this.publicJwk ? { keys: [this.publicJwk] } : { keys: [] };
+    return { keys: this.publicJwks };
   }
 
   private async toSigningJwk(publicKey: CryptoKey): Promise<JWK> {
     const jwk = await exportJWK(publicKey);
-    jwk.kid = KEY_ID;
+    jwk.kid = this.activeKid;
     jwk.use = "sig";
     jwk.alg = "RS256";
     return jwk;

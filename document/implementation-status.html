@@ -109,15 +109,15 @@
 </section>
 <section class="stage" id="stage-1-identity-authentication-and-organization-backend" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 1 — Identity, authentication and organization backend</h2></div><span class="stage-count">4 open</span></div>
-<article class="chunk" data-status="Pending" data-stage="Stage 1 — Identity, authentication and organization backend">
+<article class="chunk" data-status="In progress" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="chunk-top">
 <span class="chunk-id">B12.3</span>
-<span class="status pending">Pending</span>
+<span class="status in-progress">In progress</span>
 </div>
 <h3><a href="session-token-architecture-plan.md">SESSION — Signing-key lifecycle</a></h3>
 <p class="deliverable">Choose secret-manager/key provider; implement dual-key overlap/rotation, JWKS publication, rollback and multi-instance consistency.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.1</span><span class="chip">B00.9</span><span class="chip">decision: provider</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Provider/credentials not configured.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.1</span><span class="chip">B00.9</span><span class="chip">GitHub Environment + self-hosted runner</span></div></div>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added deployment-injected <code>JWT_KEY_RING_JSON</code> support, unique KID parsing, startup active private/public pair verification, overlap JWKS publication, local multi-key verification, expiration of old verification entries, Compose pass-through and rotation/rollback runbook. GitHub Environment plus a self-hosted runner is the selected deployment target from the earlier production-role work, but its Environment secrets/runner are not configured here. Typecheck/build pass. Live secret injection, coordinated multi-replica rotation and rollback evidence remain open; Docker API access is denied.</div></details>
 </article>
 <article class="chunk" data-status="Pending" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="chunk-top">
@@ -127,7 +127,7 @@
 <h3><a href="session-token-architecture-plan.md">SESSION — Concurrent load acceptance</a></h3>
 <p class="deliverable">Run and retain 10K concurrent-user/load results, including refresh contention, DB pool, latency and failure thresholds.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B12.1</span><span class="chip">B00.9</span><span class="chip">decision: load target</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>No load target/runner evidence.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Auth load acceptance remains unrun. The plan requires 10K concurrent sessions plus refresh contention, database pool, latency and failure measurements, but contains no approved latency/error thresholds or target hardware profile. Docker API access is denied in this session, and no external load runner or isolated 10K-account fixture was provided. Do not treat ordinary build/typecheck as load acceptance.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="chunk-top">
@@ -137,17 +137,17 @@
 <h3><a href="multi-tenancy-plan.md">MT — Delivery and security release gates</a>, <a href="email-notification-system-plan.md">EMAIL — Email notification system</a></h3>
 <p class="deliverable">Stop logging verification/reset tokens; deliver verification/reset/invitation messages through approved delivery and verify delivery failure behavior.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B10.3</span><span class="chip">B30.5</span><span class="chip">B30.6</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Auth/invitation token logging and raw invitation response removed; encrypted transactional outbox dispatch implemented. Live provider delivery, suppression/bounce, and failure/replay drills remain open.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Auth/invitation token logging and raw invitation response are removed; encrypted transactional outbox dispatch and provider failure surfacing are implemented. Live provider delivery, suppression/bounce handling, and failure/replay drills remain open because no approved SMTP/email provider credentials are configured and Docker API access is denied.</div></details>
 </article>
-<article class="chunk" data-status="Pending" data-stage="Stage 1 — Identity, authentication and organization backend">
+<article class="chunk" data-status="In progress" data-stage="Stage 1 — Identity, authentication and organization backend">
 <div class="chunk-top">
 <span class="chunk-id">B13.4</span>
-<span class="status pending">Pending</span>
+<span class="status in-progress">In progress</span>
 </div>
 <h3><a href="multi-tenancy-plan.md">MT — Cross-module authorization and audit integration</a>, <a href="rbac-authorization-plan.md">RBAC — Authorization</a>, <a href="audit-log-activity-trail-plan.md">AUDIT — Audit trail</a></h3>
 <p class="deliverable">Replace duplicated local owner/admin checks where appropriate with shared policy and append-only audit events; cover denial and privilege changes.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B13.1</span><span class="chip">B22.1</span><span class="chip">B22.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>RBAC/AUDIT not implemented.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Organization manager/owner checks now use shared RBAC permissions. Authorization denials are persisted; invitation create/accept, membership role changes/removals, and API-key create/update/revoke emit transactional audit events. Typecheck/build pass. Cross-module integration and full denied-action coverage remain tied to Stage 3 B22.1/B22.4, which are still in progress.</div></details>
 </article>
 </section>
 <section class="stage" id="stage-2-tenant-context-schema-ownership-and-isolation" data-stage="Stage 2 — Tenant context, schema ownership and isolation">

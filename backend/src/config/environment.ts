@@ -179,6 +179,12 @@ const environmentSchema = z
     JWT_JWKS_URI: optionalUrl(),
     JWT_PRIVATE_KEY_PEM: optionalPem(),
     JWT_PUBLIC_KEY_PEM: optionalPem(),
+    // JSON key ring: { activeKid, keys: [{ kid, privateKeyPem?, publicKeyPem, verifyUntil? }] }.
+    // Inject the same version into every replica from the deployment secret store.
+    JWT_KEY_RING_JSON: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().optional(),
+    ),
     JWT_ACCESS_TOKEN_TTL_SECONDS: z.coerce
       .number()
       .int()
@@ -273,6 +279,19 @@ const environmentSchema = z
     SAML_SP_ENTITY_ID: z.string().min(1).default("mcp-saas-sp"),
   })
   .superRefine((environment, context) => {
+    if (
+      environment.JWT_KEY_RING_JSON &&
+      (environment.JWT_JWKS_URI ||
+        environment.JWT_PRIVATE_KEY_PEM ||
+        environment.JWT_PUBLIC_KEY_PEM)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["JWT_KEY_RING_JSON"],
+        message:
+          "JWT_KEY_RING_JSON cannot be combined with legacy PEM or remote JWKS settings",
+      });
+    }
     if (environment.NODE_ENV === "production" && !environment.EMAIL_ENABLED) {
       context.addIssue({
         code: "custom",
@@ -431,7 +450,8 @@ const environmentSchema = z
     // invalidate every session on every restart/redeploy.
     if (
       environment.NODE_ENV === "production" &&
-      !environment.JWT_PRIVATE_KEY_PEM
+      !environment.JWT_PRIVATE_KEY_PEM &&
+      !environment.JWT_KEY_RING_JSON
     ) {
       context.addIssue({
         code: "custom",
@@ -442,7 +462,8 @@ const environmentSchema = z
     if (
       environment.NODE_ENV === "production" &&
       !environment.JWT_JWKS_URI &&
-      !environment.JWT_PUBLIC_KEY_PEM
+      !environment.JWT_PUBLIC_KEY_PEM &&
+      !environment.JWT_KEY_RING_JSON
     ) {
       context.addIssue({
         code: "custom",
