@@ -1,66 +1,4 @@
-export type MembershipRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER";
-
-export interface SessionUser {
-  id: string;
-  name: string;
-  email: string;
-}
-
-export interface OrganizationSummary {
-  id: string;
-  name: string;
-  slug: string;
-  plan?: string;
-  status?: string;
-  role: MembershipRole;
-  joinedAt?: string;
-}
-
-export interface LoginResult {
-  accessToken: string;
-  expiresAt: string;
-  user: SessionUser;
-  organization: {
-    id: string;
-    name: string;
-    slug: string;
-    role: MembershipRole;
-  };
-}
-
-export interface MfaChallenge {
-  mfaRequired: true;
-  mfaToken: string;
-  methods: ("totp" | "webauthn" | "recovery")[];
-}
-
-export interface OrganizationMember {
-  userId: string;
-  role: MembershipRole;
-  status: string;
-  invitedAt: string | null;
-  joinedAt: string | null;
-  createdAt: string;
-  user: { name: string | null; email: string; status: string };
-}
-
-export interface ApiKeyRecord {
-  id: string;
-  name: string;
-  keyPrefix: string;
-  permissions: string[];
-  expiresAt: string | null;
-  revokedAt: string | null;
-  lastUsedAt: string | null;
-  createdAt: string;
-}
-
-export interface CreatedApiKey {
-  id: string;
-  key: string;
-  prefix: string;
-  name: string;
-}
+import type { LoginResult } from "../types/auth";
 
 interface ApiErrorBody {
   error?: { message?: string; code?: string };
@@ -73,9 +11,19 @@ const API_BASE = (import.meta.env.VITE_MCP_API_URL || "/api/v1").replace(
 );
 let currentAccessToken: string | null = null;
 let refreshing: Promise<LoginResult | null> | null = null;
+let sessionEvents: {
+  refreshed(session: LoginResult): void;
+  expired(): void;
+} | null = null;
 
 export function setAccessToken(token: string | null): void {
   currentAccessToken = token;
+}
+
+export function setSessionEvents(
+  events: typeof sessionEvents,
+): void {
+  sessionEvents = events;
 }
 
 function csrfToken(): string | null {
@@ -99,11 +47,16 @@ async function requestRefresh(): Promise<LoginResult | null> {
         credentials: "include",
         headers: token ? { "X-CSRF-Token": token } : {},
       });
-      if (!response.ok) return null;
+      if (!response.ok) {
+        sessionEvents?.expired();
+        return null;
+      }
       const session = (await response.json()) as LoginResult;
       setAccessToken(session.accessToken);
+      sessionEvents?.refreshed(session);
       return session;
     } catch {
+      sessionEvents?.expired();
       return null;
     } finally {
       refreshing = null;
@@ -173,36 +126,6 @@ export const api = {
     send<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   delete: <T>(path: string) => send<T>(path, { method: "DELETE" }),
 };
-
-export async function loginRequest(
-  email: string,
-  password: string,
-  rememberMe: boolean,
-) {
-  const response = await fetch(`${API_BASE}/auth/login`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, rememberMe }),
-  });
-  const data = (await response.json().catch(() => ({}))) as
-    LoginResult | MfaChallenge | ApiErrorBody;
-  if (!response.ok) {
-    const payload = data as ApiErrorBody;
-    throw new Error(
-      payload.error?.message ??
-        payload.message?.toString() ??
-        `Sign in failed (${response.status})`,
-    );
-  }
-  return data as LoginResult | MfaChallenge;
-}
-
-export function isMfaChallenge(
-  value: LoginResult | MfaChallenge,
-): value is MfaChallenge {
-  return "mfaRequired" in value && value.mfaRequired;
-}
 
 export function apiBaseUrl(): string {
   return API_BASE;
