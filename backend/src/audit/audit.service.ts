@@ -7,7 +7,10 @@ import {
 } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import { requireTenantContext } from "../database/tenant-context.store";
-import { withTenantTransaction } from "../database/with-tenant-transaction";
+import {
+  withOrganizationTransaction,
+  withTenantTransaction,
+} from "../database/with-tenant-transaction";
 
 const SAFE_METADATA_KEYS = new Set([
   "method",
@@ -54,6 +57,30 @@ export class AuditService {
     const { organizationId } = requireTenantContext();
     this.validate(input);
     return this.writeAuditAndIntegrationEvent(tx, organizationId, input);
+  }
+
+  /**
+   * Bootstrap identity flows can establish the tenant and audit event in one
+   * transaction before a request TenantContext exists. The organization id
+   * must come from a row created or resolved by that same trusted flow.
+   */
+  recordForOrganizationInTransaction(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    input: AuditRecordInput,
+  ) {
+    this.validate(input);
+    return tx
+      .$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`
+      .then(() =>
+        this.writeAuditAndIntegrationEvent(tx, organizationId, input),
+      );
+  }
+
+  recordForOrganization(organizationId: string, input: AuditRecordInput) {
+    return withOrganizationTransaction(this.prisma, organizationId, (tx) =>
+      this.recordForOrganizationInTransaction(tx, organizationId, input),
+    );
   }
 
   private async writeAuditAndIntegrationEvent(

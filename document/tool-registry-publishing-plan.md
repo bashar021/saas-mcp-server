@@ -1,5 +1,10 @@
 # TOOL — Tenant Tool Registry and Publishing Lifecycle
 
+## Registry execution update — 2026-10-31
+
+- **B22.9 Complete:** tenant-owned tools, immutable versions, restricted JSON Schema validation, backend association, RLS and migration are implemented. Version allocation and publication lifecycle mutations serialize using a tenant/tool transaction lock, with the database uniqueness constraints as a final invariant.
+- Publication, access policy, execution snapshots and dispatch remain separately tracked under B22.10–B22.12; this chunk does not claim those dependent chunks complete.
+
 **Status:** In progress (2026-10-31). Tenant registry, immutable versions/publications, restricted JSON Schema validation, access policy, privacy snapshot, and dispatch exist; concurrent DB lifecycle proof, complete audit/outbox guarantees, and deployment verification remain open.
 **Owner:** TOOL. **Prerequisites:** BACK, TENANT, RBAC, AUDIT. **Consumer:** MCPRT.
 **Scope:** draft, validate, version, publish, disable, and inspect tools that bind a JSON Schema contract to an approved BackendService. MCP protocol behavior belongs to MCPRT.

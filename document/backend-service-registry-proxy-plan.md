@@ -1,5 +1,11 @@
 # BACK — Backend Service Registry and Safe HTTP Proxy
 
+## Backend registry execution update — 2026-10-31
+
+- **B22.5 Complete:** tenant-scoped registry lifecycle and status APIs, owner permission, HTTPS DNS-origin validation on port 443, audit writes, and tenant-safe schema are implemented and migrated locally.
+- Credentials are represented only by `secret://` references paired with the declared reference auth mode. Secret values are not accepted or returned. The secret resolver and authenticated outbound execution remain B22.6; unsupported modes fail closed.
+- Tool records remain tenant-owned through composite foreign keys and forced RLS. Production secret-store integration is a deployment gate.
+
 **Status:** In progress (2026-10-31). Tenant registry and constrained HTTPS executor exist; secret-manager credential integration, complete adversarial upstream tests, and database/deployment verification remain open.
 **Owner:** BACK. **Prerequisites:** TENANT, RBAC, GW, AUDIT. **Consumers:** TOOL, MCPRT.
 **Scope:** tenant-owned registration of upstream HTTP services and a constrained executor boundary. General-purpose, multi-backend SaaS; no Carrum integration or destination-specific authentication behavior.

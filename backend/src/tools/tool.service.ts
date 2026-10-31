@@ -221,6 +221,7 @@ export class ToolService {
     validateVersion(input);
     const { organizationId, userId } = requireTenantContext();
     return withTenantTransaction(this.prisma, async (tx) => {
+      await this.lockToolLifecycle(tx, organizationId, toolId);
       const tool = await tx.tool.findFirst({
         where: { id: toolId, organizationId, status: "DRAFT" },
         select: { id: true },
@@ -282,6 +283,7 @@ export class ToolService {
   publish(toolId: string) {
     const { organizationId, userId } = requireTenantContext();
     return withTenantTransaction(this.prisma, async (tx) => {
+      await this.lockToolLifecycle(tx, organizationId, toolId);
       const tool = await tx.tool.findFirst({
         where: { id: toolId, organizationId, status: "DRAFT" },
         include: {
@@ -366,6 +368,7 @@ export class ToolService {
   disable(toolId: string, reason: string) {
     const { organizationId, userId } = requireTenantContext();
     return withTenantTransaction(this.prisma, async (tx) => {
+      await this.lockToolLifecycle(tx, organizationId, toolId);
       const active = await tx.toolPublication.findFirst({
         where: { organizationId, toolId, status: "ACTIVE" },
         select: { id: true },
@@ -578,5 +581,13 @@ export class ToolService {
       });
       throw error;
     }
+  }
+
+  private async lockToolLifecycle(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    toolId: string,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`tool-lifecycle:${organizationId}:${toolId}`}, 0))::text`;
   }
 }

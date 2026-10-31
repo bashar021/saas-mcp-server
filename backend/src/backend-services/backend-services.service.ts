@@ -4,6 +4,7 @@ import {
   NotFoundException,
   Optional,
 } from "@nestjs/common";
+import { BackendAuthMode } from "@prisma/client";
 import { isIP } from "node:net";
 import { PrismaService } from "../database/prisma.service";
 import { withTenantTransaction } from "../database/with-tenant-transaction";
@@ -23,13 +24,16 @@ function parseBaseUrl(value: string): URL {
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
+    url.pathname !== "/" ||
     url.search ||
     url.hash ||
     isIP(url.hostname) !== 0 ||
-    !url.hostname.includes(".")
+    !url.hostname.includes(".") ||
+    (url.port !== "" && url.port !== "443") ||
+    url.hostname.endsWith(".")
   ) {
     throw new BadRequestException(
-      "Backend URL must be an HTTPS DNS origin without credentials, query, or fragment",
+      "Backend URL must be a canonical HTTPS DNS origin on port 443 without credentials, query, or fragment",
     );
   }
   return url;
@@ -66,6 +70,17 @@ export class BackendServicesService {
   async create(input: CreateBackendServiceDto) {
     const { organizationId, userId } = requireTenantContext();
     const url = parseBaseUrl(input.baseUrl);
+    const authMode = input.authMode ?? BackendAuthMode.NONE;
+    const credentialRef = input.credentialRef?.trim();
+    if (
+      (authMode === BackendAuthMode.NONE && credentialRef) ||
+      (authMode !== BackendAuthMode.NONE && !credentialRef) ||
+      (credentialRef && credentialRef.split("/").includes(".."))
+    ) {
+      throw new BadRequestException(
+        "Reference credentials require a safe secret:// reference and matching auth mode",
+      );
+    }
     const slug = input.name
       .normalize("NFKD")
       .toLowerCase()
@@ -91,6 +106,8 @@ export class BackendServicesService {
           slug,
           baseUrl: url.toString(),
           allowedHosts: [url.hostname.toLowerCase()],
+          authMode,
+          credentialRef,
         },
         select: {
           id: true,
@@ -110,6 +127,7 @@ export class BackendServicesService {
         severity: "MEDIUM",
         resourceType: "BackendService",
         resourceId: service.id,
+        metadata: { authMethod: authMode },
       });
       return service;
     });

@@ -14,6 +14,7 @@ import type {
   Session,
 } from "@prisma/client";
 import { loadEnvironment } from "../config/environment";
+import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../database/prisma.service";
 import { AuthMetricsService } from "../auth/auth-metrics.service";
 
@@ -61,6 +62,7 @@ export class SessionService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly metrics?: AuthMetricsService,
+    @Optional() private readonly audit?: AuditService,
   ) {
     this.idleTimeoutMs = loadEnvironment().SESSION_IDLE_TIMEOUT_MS;
   }
@@ -115,6 +117,20 @@ export class SessionService {
           userAgent: data.userAgent,
         },
       });
+      await this.audit?.recordForOrganizationInTransaction(
+        tx,
+        data.organizationId,
+        {
+          actorId: data.userId,
+          actorType: "user",
+          eventType: "identity.session.created",
+          category: "AUTH",
+          severity: "INFO",
+          resourceType: "Session",
+          resourceId: session.id,
+          metadata: { authMethod: data.authMethod ?? "PASSWORD" },
+        },
+      );
       return session;
     });
   }
@@ -332,6 +348,10 @@ export class SessionService {
   async revoke(sessionId: string, reason: string): Promise<void> {
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      const session = await tx.session.findUnique({
+        where: { id: sessionId },
+        select: { userId: true, organizationId: true },
+      });
       await tx.session.update({
         where: { id: sessionId },
         data: { revokedAt: now, revokedReason: reason },
@@ -340,6 +360,22 @@ export class SessionService {
         where: { sessionId, revokedAt: null },
         data: { revokedAt: now, revokeReason: reason },
       });
+      if (session) {
+        await this.audit?.recordForOrganizationInTransaction(
+          tx,
+          session.organizationId,
+          {
+            actorId: session.userId,
+            actorType: "user",
+            eventType: "identity.session.revoked",
+            category: "AUTH",
+            severity: "MEDIUM",
+            resourceType: "Session",
+            resourceId: sessionId,
+            metadata: { reasonCode: this.safeReasonCode(reason) },
+          },
+        );
+      }
     });
     this.logger.log(`Session ${sessionId} revoked: ${reason}`);
   }
@@ -357,7 +393,7 @@ export class SessionService {
           revokedAt: null,
           ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}),
         },
-        select: { id: true },
+        select: { id: true, userId: true, organizationId: true },
       });
       const ids = sessions.map(({ id }) => id);
       if (!ids.length) return 0;
@@ -369,6 +405,22 @@ export class SessionService {
         where: { sessionId: { in: ids }, revokedAt: null },
         data: { revokedAt: now, revokeReason: reason },
       });
+      for (const session of sessions) {
+        await this.audit?.recordForOrganizationInTransaction(
+          tx,
+          session.organizationId,
+          {
+            actorId: session.userId,
+            actorType: reason === "user_logout_all" ? "user" : "system",
+            eventType: "identity.session.revoked",
+            category: "AUTH",
+            severity: "MEDIUM",
+            resourceType: "Session",
+            resourceId: session.id,
+            metadata: { reasonCode: this.safeReasonCode(reason) },
+          },
+        );
+      }
       return ids.length;
     });
     this.logger.log(`Revoked ${count} sessions for user ${userId}: ${reason}`);
@@ -476,5 +528,10 @@ export class SessionService {
       where: { id: sessionId, revokedAt: null },
       data: { revokedAt: now, revokedReason: reason },
     });
+  }
+
+  private safeReasonCode(reason: string): string {
+    const value = reason.toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    return value.slice(0, 64) || "unspecified";
   }
 }
