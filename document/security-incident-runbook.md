@@ -34,4 +34,4 @@ This runbook covers initial response for a suspected compromise or security defe
 
 ## Known control gaps
 
-The application does not yet provide automated incident orchestration, global IP block administration, centralized immutable evidence storage, automated signing-key rotation, or a legal notification workflow. Track these with Stage 8 and its dependency chunks in [implementation status](implementation-status.md); do not treat this document as proof those controls are operational.
+The application does not yet provide automated incident orchestration, global IP block administration, centralized immutable evidence storage, automated signing-key rotation, or a legal notification workflow. Track these with Stage 8 and its dependency chunks in [implementation status](implementation-status.html); do not treat this document as proof those controls are operational.
