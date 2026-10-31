@@ -62,6 +62,22 @@ export class ApiKeyService {
     const prefix = raw.slice(-4);
 
     const client = transaction ?? this.prisma;
+    const organization = await client.organization.findUnique({
+      where: { id: organizationId },
+      select: { settings: true },
+    });
+    const settings = organization?.settings && typeof organization.settings === "object" && !Array.isArray(organization.settings)
+      ? organization.settings as Record<string, unknown>
+      : {};
+    const security = settings.security && typeof settings.security === "object" && !Array.isArray(settings.security)
+      ? settings.security as Record<string, unknown>
+      : {};
+    const maxAgeDays = security.apiKeyMaxAgeDays;
+    let effectiveExpiry = expiresAt;
+    if (typeof maxAgeDays === "number" && Number.isInteger(maxAgeDays) && maxAgeDays >= 1 && maxAgeDays <= 365) {
+      const policyExpiry = new Date(Date.now() + maxAgeDays * 24 * 60 * 60_000);
+      effectiveExpiry = !expiresAt || expiresAt > policyExpiry ? policyExpiry : expiresAt;
+    }
     const apiKey = await client.apiKey.create({
       data: {
         organizationId,
@@ -70,7 +86,7 @@ export class ApiKeyService {
         keyHash,
         keyPrefix: prefix,
         permissions,
-        expiresAt,
+        expiresAt: effectiveExpiry,
       },
     });
 

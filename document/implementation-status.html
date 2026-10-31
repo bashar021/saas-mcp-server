@@ -22,13 +22,13 @@
 <nav class="hero-links" aria-label="Related documents"><a class="link-button" href="implementation-complete.md">✓ Completed chunks</a></nav>
 </header>
 <section class="summary" aria-label="Progress overview">
-<div class="metric"><strong>87</strong><span>Tracked chunks</span></div><div class="metric"><strong>47</strong><span>Complete or decided</span></div><div class="metric"><strong>40</strong><span>Still open</span></div><div class="metric"><strong>54%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="54"><i style="width:54%"></i></div></span></div>
+<div class="metric"><strong data-metric="total">59</strong><span>Tracked chunks</span></div><div class="metric"><strong data-metric="complete">20</strong><span>Complete</span></div><div class="metric"><strong data-metric="open">39</strong><span>Still open</span></div><div class="metric"><strong data-metric="percent">34%</strong><span>Recorded as complete<div class="progress" role="progressbar" aria-label="Completion percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="34"><i style="width:34%"></i></div></span></div>
 </section>
 <details class="stage-note" open>
 <summary>Execution order — removing dependency deadlocks</summary>
 <div>
 <p><strong>Dependency rule:</strong> a prerequisite means the specific contract/interface is ready, not that its entire stage or all future product features are complete. Every new tenant-owned domain chunk includes its own tenant transaction, RBAC, audit, model-policy/RLS and migration acceptance. Do not make a foundation wait on future services that need that foundation.</p>
-<p><strong>Graph review (2026-11-01):</strong> all 87 tracked open/completed chunks have resolvable chunk dependencies and the graph has no cycles. Open work is ordered by contract, model and consumer instead of broad stage completion.</p>
+<p><strong>Graph review (2026-11-01):</strong> all tracked chunks have resolvable chunk dependencies and the graph has no cycles. Open work is ordered by contract, model and consumer instead of broad stage completion.</p>
 <p><strong>Start and run in parallel:</strong> Completed in the prior pass: B20.8, B21.1, B22.1, B30.1 and B40.1. Completed in this pass: B21.2, B22.2, B30.3, B40.2 and B40.3. These close the applied RLS policy gate, current route authorization, durable worker/outbox, entitlement resolution and atomic quota reservations. B22.2 route guards are complete; B22.3 audit writer proceeds after B22.1. B22.4 closes the existing identity/organization surface; BACK/PII work can proceed alongside it.</p>
 <p><strong>Then:</strong> build BACK transport and PII policy, then TOOL registry/publication, then MCP protocol/dispatch. B20.7 is a late integration of MCP, audit writer and durable worker context; it does not block schema or service development. RLS rehearsal is for the current approved model list and repeats as new models are introduced.</p>
 <p><strong>Separate release lane:</strong> B00.8.1 → B00.9.1 → B00.12.3.1 and B00.15 need hosted/provider access. B12.4 load acceptance and B13.3 email delivery drills also need dedicated targets/credentials. These do not prevent independent backend code from moving forward.</p>
@@ -161,9 +161,9 @@
 </article>
 </section>
 <section class="stage" id="stage-2-tenant-context-schema-ownership-and-isolation" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
-<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 2 — Tenant context, schema ownership and isolation</h2></div><span class="stage-count">6 open</span></div>
+<div class="stage-heading"><div><span class="stage-kicker">Delivery stage</span><h2>Stage 2 — Tenant context, schema ownership and isolation</h2></div><span class="stage-count">5 open</span></div>
 <details class="stage-note"><summary>Stage notes and dependency order</summary><div>
-<p>Stage 2 acyclic order:<strong> B20.1 → B20.2; B20.3 → B20.4 → B20.8; B20.5 governs only pre-context authentication tables; B20.6 covers existing authenticated query paths and is not a gate for future domain schemas; B21.1 → B21.2 → B20.9 → B21.3 for currently approved models, then repeat per model/domain. B20.5 is required before adding RLS to refresh-token/API-key/MFA bootstrap tables, but does not block SSO or new authenticated-domain slices. B20.7 is late cross-service integration after B22.11+B22.3+B30.3; it does not block schema or product development. Stage 2 remains </strong>In progress** while scoped rows are open.</p>
+<p>Stage 2 acyclic order:<strong> B20.1 → B20.2; B20.3 → B20.4 → B20.8; B20.5 governs only pre-context authentication tables; B20.6 covers existing authenticated query paths and is not a gate for future domain schemas; B21.1 → B21.2 → (B20.9 ∥ B21.3) for currently approved models, then repeat per model/domain. B20.5 is required before adding RLS to refresh-token/API-key/MFA bootstrap tables, but does not block SSO or new authenticated-domain slices. B20.7 is late cross-service integration after B22.11+B22.3+B30.3; it does not block schema or product development. Stage 2 remains </strong>In progress** while scoped rows are open.</p>
 </div></details>
 <article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -183,9 +183,9 @@
 <h3><a href="multi-tenancy-infrastructure-gap-plan.md">TENANT — End-to-end query adoption</a></h3>
 <p class="deliverable">Adopt the tenant transaction boundary on existing authenticated tenant queries, with two-tenant and missing-context checks. Pre-context auth lookups are handled by B20.5; future domain schemas include adoption in their own chunk.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B20.4</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div><code>SsoService</code> config CRUD now uses <code>withTenantTransaction</code>; public SAML config lookup resolves the canonical organization UUID from the global organization directory, then uses <code>withOrganizationTransaction</code>. Complete the existing authenticated query inventory and scoped checks. B20.5 separately gates pre-context refresh/API-key/MFA lookups. BACK/TOOL/PII/AUDIT/MCPRT implement tenant adoption alongside their own schema and must not block this foundation or wait for its umbrella completion.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div><code>SsoService config CRUD and this pass’s organization detail/member reads, user profile and notification-preference reads now run in tenant transactions. These service paths also bind requested user/org identifiers to the verified principal. The all-organization membership picker is a deliberate authenticated identity/bootstrap query. Remaining query inventory and two-tenant/missing-context checks are still open. B20.5 separately gates pre-context refresh/API-key/MFA lookups. BACK/TOOL/PII/AUDIT/MCPRT implement tenant adoption alongside their own schema and must not block this foundation or wait for its umbrella completion.</div></details>
 </article>
-<article class="chunk" data-status="Pending" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
+<article class="chunk" data-status="In progress" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
 <span class="chunk-id">B20.7</span>
 <span class="status pending">Pending</span>
@@ -193,7 +193,7 @@
 <h3><a href="tenant-context-resolution-plan.md">CTX — MCP, worker and cross-service context</a>, <a href="mcp-protocol-runtime-plan.md">MCPRT — MCP runtime</a>, <a href="background-job-infrastructure-plan.md">JOBS — Background jobs</a></h3>
 <p class="deliverable">Resolve only from authenticated MCP session/verified internal envelope; propagate correlation/tenant identity to workers; test stream disconnect, retry and forged-context rejection.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.2</span><span class="chip">B22.11</span><span class="chip">B22.3</span><span class="chip">B30.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>MCPRT/JOBS are not implemented. B30.4 consumes this trusted-context contract.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>MCP HTTP identity is resolved by the global AuthGuard and tenant interceptor; request correlation is server-generated. Durable workers reload the outbox row, revalidate the active organization and actor membership, then install a job context keyed to that persisted event ID. Forged-context, retry and disconnect integration evidence remains open.</div></details>
 </article>
 <article class="chunk" data-status="Complete" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -235,15 +235,15 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B21.1</span></div></div>
 <details class="evidence"><summary>Completion evidence</summary><div>Live PostgreSQL policy audit found exactly 27 forced-RLS tables matching the 26 tenant policy models plus separate PlatformAdminAuditEvent. All have applied USING and WITH CHECK policies; the runtime role is not superuser and has no BYPASSRLS. B20.9 rollback/rehearsal and B21.3 drift/raw-query matrix remain separate.</div></details>
 </article>
-<article class="chunk" data-status="Pending" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
+<article class="chunk" data-status="Complete" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
 <span class="chunk-id">B21.3</span>
-<span class="status pending">Pending</span>
+<span class="status complete">Complete</span>
 </div>
 <h3><a href="rls-automated-query-scoping-plan.md">RLS — Raw query controls, drift audit and isolation tests</a></h3>
 <p class="deliverable">Audit catalog/schema drift; test raw/nested/bulk paths and actual runtime role across tenants, missing context, rollback and reused connections.</p>
-<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B21.2</span><span class="chip">B20.9</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>No catalog drift verifier or real PostgreSQL runtime-role isolation suite has been delivered for the currently enabled SSO policy. Keep each model in the enabled registry only after its policy, query path and isolation checks pass. The custom GUC is caller-settable by the database role, so RLS is defense-in-depth against omitted tenant predicates, not a boundary against arbitrary SQL injection by a compromised application role.</div></details>
+<div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B21.2</span></div></div>
+<details class="evidence"><summary>Completion evidence</summary><div>Added read-only `backend/prisma/verify-rls-catalog.js` and `npm run db:verify-rls`. It passed against the local Compose `mcp_app` role: 27 registered policies/tables audited, all 26 tenant tables checked for raw cross-tenant and missing-context visibility, and a disposable two-tenant nested/bulk read/write probe plus rollback and single-connection context-reset checks passed. The verifier confirms `mcp_app` is neither superuser nor BYPASSRLS and detects unregistered RLS tables. B20.9 populated-copy rollout/repair remains a separate recovery gate. RLS remains defense-in-depth against omitted tenant predicates, not arbitrary SQL injection by a compromised app role.</div></details>
 </article>
 <article class="chunk" data-status="Blocked" data-stage="Stage 2 — Tenant context, schema ownership and isolation">
 <div class="chunk-top">
@@ -308,12 +308,12 @@
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B20.1</span><span class="chip">B20.4</span></div></div>
 <details class="evidence"><summary>Completion evidence</summary><div>Authorized bounded audit pagination is in place. Membership/invitation/API-key changes already write audit records in their mutation transactions; registration, federated account bootstrap, email verification, password reset/change, session create/revoke, and organization membership/invitation/API-key changes use the shared tenant writer in their mutation transaction. PermissionsGuard persists role/API-key denials with permission and route identifiers, without request bodies or secrets. Audit schema/RLS/immutability migration is applied locally; MFA lifecycle and failed-login outcomes are explicitly tracked in B22.4A.</div></details>
 </article>
-<article class="chunk" data-status="Pending" data-stage="Stage 3 — Authorization and core backend product services">
-<div class="chunk-top"><span class="chunk-id">B22.4A</span><span class="status pending">Pending</span></div>
+<article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
+<div class="chunk-top"><span class="chunk-id">B22.4A</span><span class="status in-progress">In progress</span></div>
 <h3><a href="audit-log-activity-trail-plan.md">AUDIT — MFA and authentication outcome events</a></h3>
 <p class="deliverable">Record MFA enrollment/removal/recovery and failed-login/lockout outcomes with tenant-safe attribution, redaction and transaction behavior where an organization is known.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.3</span><span class="chip">B10.2</span></div></div>
-<details class="evidence"><summary>Current scope</summary><div>Not implemented in this pass. B22.4 closes account lifecycle, session lifecycle, organization management and explicit permission-denial events; MFA and failed authentication outcomes need separate treatment because anonymous attempts may not have a safe tenant attribution.</div></details>
+<details class="evidence"><summary>Evidence and remaining work</summary><div>Password login records failed/locked/suspended/verification-required outcomes when a known user has an active organization; MFA challenge outcomes and TOTP/WebAuthn enrollment/removal and recovery-code regeneration now write tenant-scoped audit events with reason codes only. Unknown-account attempts remain metrics/rate-limit only because no verified tenant can be attributed. Invalid-password lockout counting/audit and successful MFA challenge consumption/audit now share transactions. MFA enrollment/removal/recovery mutations still need transaction coupling; adversarial auth-flow verification remains open.</div></details>
 </article>
 <article class="chunk" data-status="Complete" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -383,7 +383,7 @@
 <h3><a href="mcp-protocol-runtime-plan.md">MCPRT — MCP protocol and transport</a></h3>
 <p class="deliverable">Official MCP server packages, JSON-RPC contract, <code>/mcp</code> transport/session lifecycle, SSE cleanup and MCP-specific error compliance.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.9</span><span class="chip">B22.10</span><span class="chip">B10.2</span><span class="chip">B22.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Repo verification: <code>@modelcontextprotocol/server</code> <code>^2.4.0</code> and <code>@modelcontextprotocol/node</code> <code>^2.1.2</code> are imported by <code>backend/src/mcp/mcp.controller.ts</code>; <code>@modelcontextprotocol/express</code> <code>^2.0.2</code> is installed but not directly imported; <code>@modelcontextprotocol/sdk</code> is absent. Sessionless Streamable HTTP, origin/host checks, response-close abort and sanitized errors exist. Protocol conformance, deployed SSE lifecycle and HTTP integration tests remain open.</div></details>
+<details class="evidence"><summary>Evidence and remaining verification</summary><div>Global authentication and tenant-context adapters protect the stateless Streamable HTTP route. Host validation now uses configured ALLOWED_HOSTS plus the JWT issuer host; origin validation uses configured CORS origins. Response-close cancellation is wired; per-request MCP server cleanup now runs even if catalog loading or tool registration fails. Protocol conformance, content-negotiation/session behavior and HTTP integration evidence remain open.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 3 — Authorization and core backend product services">
 <div class="chunk-top">
@@ -393,7 +393,7 @@
 <h3><a href="mcp-protocol-runtime-plan.md">MCPRT — Authenticated dispatch and tool calls</a></h3>
 <p class="deliverable">Authenticate session, authorize tenant/tool, call sole BACK executor path, enforce PII policy, correlate/audit and handle timeouts.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B22.6</span><span class="chip">B22.8</span><span class="chip">B22.10</span><span class="chip">B22.11</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Authenticated MCP tool listing/call dispatch uses role/key grants, published snapshot, privacy projection and sole safe HTTP executor, with success/failure audit and timeout/cancellation paths. End-to-end tenant-isolation tests, full denial/config-drift audit coverage and live database/RLS proof remain open.</div></details>
+<details class="evidence"><summary>Evidence and remaining verification</summary><div>Published tool listing/calls reload authorization and publication state and route only through the safe executor and pinned privacy policy. Added high-severity audit outcomes for system/role/API-key-scope denials, missing published tools and execution-snapshot mismatch failures, with reason codes only; existing execution failures/successes retain minimal audit records. End-to-end tenant isolation and live RLS evidence remain open.</div></details>
 </article>
 </section>
 <section class="stage" id="stage-4-redis-durable-jobs-and-email" data-stage="Stage 4 — Redis, durable jobs and email">
@@ -419,7 +419,7 @@
 <h3><a href="redis-operations-plan.md">ROPS — Redis operations</a></h3>
 <p class="deliverable">Persistence/eviction, metrics/alerts, backup/recovery and operational runbooks; prove safe reconnect and loss behavior.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B30.1</span><span class="chip">B00.6</span><span class="chip">B00.9</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added local Redis 7.4 Compose profile with AOF/RDB, 512 MiB cap, noeviction, persistent volume and health check, plus restore/recovery runbook. Production HA/alert provisioning and restart/disk-full/data-loss drills remain unverified.</div></details>
+<details class="evidence"><summary>Evidence and current blocker</summary><div>Added local Redis 7.4 Compose with AOF/RDB, 512 MiB cap, noeviction, persistent volume and health check; pinned internal Redis exporter; Prometheus alerts for exporter loss, memory above 80%, and rejected connections; plus restore/recovery runbook. Verified Prometheus `redis_up=1`, a temporary key survived Redis restart and was deleted, and a Redis outage returned bounded API readiness (`redis: unavailable`) without hanging; after recovery, the API reconnected and reported `redis: ok`. Production HA/alert routing and disk-full drills remain open.</div></details>
 </article>
 <article class="chunk" data-status="Complete" data-stage="Stage 4 — Redis, durable jobs and email">
 <div class="chunk-top">
@@ -506,7 +506,7 @@
 <h3><a href="tenant-provisioning-lifecycle-plan.md">LIFE — Tenant provisioning and lifecycle</a></h3>
 <p class="deliverable">Create/suspend/reactivate/deactivate tenant with idempotent state machine, RBAC, audit and durable events.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.4</span><span class="chip">B22.2</span><span class="chip">B22.3</span><span class="chip">B30.3</span><span class="chip">B40.2</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Creation emits idempotent <code>tenant.provision</code>; lifecycle routes write audit and durable outbox events and revoke sessions/keys/invitations. Owner reactivation after session revocation and privileged platform-operator recovery are not implemented; outbox lifecycle consumers are not wired. This slice owns its tenant transaction/policy and audit events. Generic email delivery (B30.5) is optional notification integration; auth-specific B30.6 does not gate lifecycle code.</div></details>
+<details class="evidence"><summary>Evidence and remaining work</summary><div>Creation emits idempotent tenant.provision; suspend/deactivate/reactivate write audit and durable outbox events and revoke active sessions/keys/invitations. Added MFA-gated platform-operator recovery for SUSPENDED organizations after owner sessions are revoked. Recovery records bounded reason codes in tenant/platform audit and does not restore revoked credentials or resurrect deactivated tenants. Outbox lifecycle events are consumed by the existing wildcard webhook dispatcher. Recovery and delivery behavior remain unverified.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 5 — Catalogue, quotas and tenant lifecycle">
 <div class="chunk-top">
@@ -533,7 +533,7 @@
 <h3><a href="subscription-lifecycle-plan.md">SUB — Subscription lifecycle</a></h3>
 <p class="deliverable">Subscription state machine, tenant ownership, catalogue snapshots and reconciled provider-independent status transitions.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B40.1</span><span class="chip">B20.4</span><span class="chip">B30.3</span><span class="chip">B40.2</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added tenant-scoped customer/subscription/invoice/payment-method models and owner read/change/cancel/resume/portal APIs. Stripe provider IDs and status snapshots persist. Prisma validation/generation/typecheck pass; migration application, live provider checks, dunning grace/recovery policy and scheduled reconciliation remain.</div></details>
+<details class="evidence"><summary>Evidence and remaining work</summary><div>Tenant-scoped subscription/customer/invoice/payment-method models and owner billing APIs exist. Added tenant audit records for checkout, cancel/resume/plan-change requests, billing portal and payment-method mutations. Provider webhooks remain authoritative for subscription entitlements. Prisma validation/build pass; migration application, live provider checks and approved dunning policy remain open.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 6 — Billing and payment processing">
 <div class="chunk-top">
@@ -543,7 +543,7 @@
 <h3><a href="webhook-event-processing-plan.md">INHOOK — Inbound webhook event processing</a></h3>
 <p class="deliverable">Verify raw-body signature, persist deduplicated event receipt, durable queue, replay protection, retries and reconciliation.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B50.1</span><span class="chip">B30.3</span><span class="chip">B00.5</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added 1 MB raw-body capture, timestamped HMAC-SHA256 signature verification with 5-minute tolerance, unique durable Stripe receipt + outbox transaction, worker retry/DLQ status integration and safe unknown-event handling. No live Stripe signature, hosted endpoint, admin replay API or operational delivery evidence yet.</div></details>
+<details class="evidence"><summary>Evidence and remaining work</summary><div>1 MB raw-body limit, timestamped HMAC-SHA256 verification (5-minute tolerance), unique receipt and durable outbox transaction, retry/DLQ integration, and safe unknown-event handling are implemented. Added MFA-protected platform-admin replay scoped to organization/provider event; only failed/dead receipts can be requeued, with transactional outbox plus tenant/platform audit. Hosted Stripe signature and replay drills remain unverified.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 6 — Billing and payment processing">
 <div class="chunk-top">
@@ -579,7 +579,7 @@
 <h3><a href="settings-profile-management-plan.md">SET — Settings/profile backend</a></h3>
 <p class="deliverable">Tenant/user settings schema, validation, authorization, versioning and audit; separate secrets from ordinary settings.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B20.1</span><span class="chip">B22.2</span><span class="chip">B22.3</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added profile and notification preference models/APIs, forced-on security notices, optimistic versions, audit writes, organization general/branding and password/MFA/session security settings APIs. Swagger routes are wired. Avatar/logo uploads connect through B60.2. Auth/session services do not yet enforce organization policies; account/org danger-zone transfer/deletion paths and live DB/migration evidence remain. Each settings endpoint must use B20.1 tenant context, B22.2 authorization and B22.3 audit writer in its own implementation; The lifecycle management APIs remain owned by B40.4 and are outside this settings chunk.</div></details>
+<details class="evidence"><summary>Evidence and remaining work</summary><div>Profile and notification preference APIs retain forced-on security notices, optimistic versions and tenant audit. Security settings now cap absolute session lifetime, apply the strictest active-membership password policy on reset/change, and cap API-key expiry when configured. Avatar/logo upload remains B60.2. MFA-required login enforcement, danger-zone flows and live behavior/migration evidence remain open.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 7 — Settings, assets, search and outbound webhooks">
 <div class="chunk-top">
@@ -665,7 +665,7 @@
 <h3><a href="onboarding-setup-wizard-plan.md">ONBOARD — Onboarding backend contracts</a></h3>
 <p class="deliverable">Backend setup state, idempotent bootstrap/provisioning tasks, authorized completion checks and audit events.</p>
 <div class="deps"><span class="field-label">Prerequisites</span><div class="chips"><span class="chip">B40.4</span><span class="chip">B60.1</span></div></div>
-<details class="evidence"><summary>Evidence and current blocker</summary><div>Added tenant-scoped ordered/versioned progress, skip and completion endpoints, checks existing org/member/tool/backend records and audit events. The Stage 8 migration is applied locally and the API image rebuilt; onboarding endpoint behavior remains unverified. It does not create resources or verify an actual purchased plan; <code>plan</code> only checks active org state. No invitation/email event integration; B40.4/B60.1 remain incomplete. Frontend excluded.</div></details>
+<details class="evidence"><summary>Evidence and remaining work</summary><div>Tenant-scoped ordered/versioned onboarding progress, skip/completion checks and audit events are implemented. Paid-plan completion now requires a matching tenant subscription in TRIALING/ACTIVE/PAST_DUE/PAUSED state; FREE organizations remain eligible without a paid subscription. Migration is applied locally; endpoint concurrency/behavior evidence remains open. Frontend excluded.</div></details>
 </article>
 <article class="chunk" data-status="In progress" data-stage="Stage 8 — Security, compliance and administration backend">
 <div class="chunk-top">
@@ -687,6 +687,17 @@ const search=document.getElementById('search');
 const stageSelect=document.getElementById('stage-filter');
 const resultCount=document.getElementById('result-count');
 const empty=document.getElementById('empty');
+const completeCount=cards.filter(card=>card.dataset.status==='Complete').length;
+const totalCount=cards.length;
+const openCount=totalCount-completeCount;
+const completePercent=totalCount?Math.round(completeCount/totalCount*100):0;
+document.querySelector('[data-metric="total"]').textContent=totalCount;
+document.querySelector('[data-metric="complete"]').textContent=completeCount;
+document.querySelector('[data-metric="open"]').textContent=openCount;
+document.querySelector('[data-metric="percent"]').textContent=completePercent+'%';
+const progress=document.querySelector('.progress');
+progress.setAttribute('aria-valuenow',String(completePercent));
+progress.querySelector('i').style.width=completePercent+'%';
 let activeStatus='';
 const stages=[...new Set(cards.map(c=>c.dataset.stage))];
 for(const stage of stages){const option=document.createElement('option');option.value=stage;option.textContent=stage.replace(/^Stage \d+ — /,'');stageSelect.append(option)}

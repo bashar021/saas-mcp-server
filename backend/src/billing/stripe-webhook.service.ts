@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import type { OutboxEvent, Prisma, SubscriptionStatus } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import { withOrganizationTransaction } from "../database/with-tenant-transaction";
@@ -26,6 +26,22 @@ export class StripeWebhookService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.reconcileTimer) clearInterval(this.reconcileTimer); }
 
   register(registry: JobHandlerRegistry) { registry.register("billing.stripe.event", (event) => this.process(event)); }
+
+  async replayFailed(organizationId: string, providerEventId: string, actorId: string, reasonCode: string) {
+    if (!/^evt_[A-Za-z0-9]{1,250}$/.test(providerEventId)) throw new NotFoundException("Stripe event not found");
+    return withOrganizationTransaction(this.prisma, organizationId, async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`stripe-replay:${organizationId}:${providerEventId}`}, 0))::text`;
+      const event = await tx.stripeEvent.findFirst({ where: { providerEventId, organizationId } });
+      if (!event) throw new NotFoundException("Stripe event not found");
+      if (event.status !== "FAILED" && event.status !== "DEAD") throw new ConflictException("Only failed Stripe events can be replayed");
+      await tx.$executeRaw`SELECT set_config('app.platform_admin_id', ${actorId}, true)`;
+      const updated = await tx.stripeEvent.update({ where: { id: event.id }, data: { status: "RECEIVED", lastErrorCode: null, processedAt: null } });
+      await tx.outboxEvent.create({ data: { organizationId: null, actorUserId: actorId, eventType: "billing.stripe.event", schemaVersion: 1, payload: { stripeEventId: event.id } } });
+      await tx.auditEvent.create({ data: { organizationId, actorId, actorType: "platform_admin", eventType: "billing.stripe.event.replayed", category: "SYSTEM", severity: "HIGH", resourceType: "StripeEvent", resourceId: event.id, metadata: { reasonCode } } });
+      await tx.platformAdminAuditEvent.create({ data: { actorUserId: actorId, action: "platform.billing_event.replayed", targetType: "StripeEvent", targetId: event.id, metadata: { reasonCode, eventType: event.eventType } } });
+      return { id: updated.id, providerEventId: updated.providerEventId, status: updated.status, queued: true };
+    });
+  }
 
   async receive(rawBody: Buffer | undefined, signature: string | undefined) {
     const env = loadEnvironment();

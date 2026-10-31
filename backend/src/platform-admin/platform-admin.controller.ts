@@ -4,6 +4,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
   Body,
   UseGuards,
@@ -14,16 +15,24 @@ import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.in
 import { PlatformAdminGuard } from "./platform-admin.guard";
 import {
   PlatformOrganizationQueryDto,
+  ReactivateOrganizationDto,
   UpdateDsarAdminDto,
 } from "./platform-admin.dto";
 import { PlatformAdminService } from "./platform-admin.service";
+import { StripeWebhookService } from "../billing/stripe-webhook.service";
+import { IsIn, IsString, Length } from "class-validator";
+
+class ReplayBillingEventDto {
+  @IsString() @Length(8, 500) @IsIn(["transient_provider_error", "mapping_repaired", "operator_replay"])
+  reasonCode!: string;
+}
 
 @ApiTags("platform-operations")
 @ApiBearerAuth()
 @Controller("platform")
 @UseGuards(PlatformAdminGuard)
 export class PlatformAdminController {
-  constructor(private readonly admin: PlatformAdminService) {}
+  constructor(private readonly admin: PlatformAdminService, private readonly stripeWebhooks: StripeWebhookService) {}
 
   @Get("overview") overview(@CurrentUser() user: AuthenticatedUser) {
     return this.admin.overview(user.userId);
@@ -42,6 +51,21 @@ export class PlatformAdminController {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     return this.admin.organizationDetails(user.userId, id);
+  }
+  @Post("organizations/:id/reactivate") reactivate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: ReactivateOrganizationDto,
+  ) {
+    return this.admin.reactivateSuspendedOrganization(user.userId, id, dto.reasonCode);
+  }
+  @Post("organizations/:id/billing/events/:eventId/replay") replayBillingEvent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("eventId") eventId: string,
+    @Body() dto: ReplayBillingEventDto,
+  ) {
+    return this.stripeWebhooks.replayFailed(id, eventId, user.userId, dto.reasonCode);
   }
   @Get("organizations/:id/privacy-requests") requests(
     @CurrentUser() user: AuthenticatedUser,

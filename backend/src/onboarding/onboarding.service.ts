@@ -183,6 +183,16 @@ export class OnboardingService {
       });
       if (!org || org.status !== "ACTIVE")
         throw new BadRequestException("Organization is not active");
+      if (org.plan !== "FREE") {
+        const subscription = await tx.subscription.findFirst({
+          where: { organizationId, status: { in: ["TRIALING", "ACTIVE", "PAST_DUE", "PAUSED"] } },
+          include: { product: { select: { orgPlan: true } } },
+          orderBy: [{ providerEventCreatedAt: "desc" }, { updatedAt: "desc" }],
+        });
+        if (!subscription || subscription.product.orgPlan !== org.plan) {
+          throw new BadRequestException("A matching active subscription has not been verified yet");
+        }
+      }
     }
   }
 }

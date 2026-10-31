@@ -1,12 +1,14 @@
 import {
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { Secret, TOTP } from "otpauth";
 import { PrismaService } from "../../database/prisma.service";
 import { EncryptionService } from "./encryption.service";
 import { RecoveryCodesService } from "./recovery-codes.service";
+import { AuditService } from "../../audit/audit.service";
 
 const TOTP_PERIOD_SECONDS = 30;
 const ISSUER = "MCP SaaS";
@@ -30,6 +32,7 @@ export class MfaTotpService {
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
     private readonly recoveryCodes: RecoveryCodesService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async setup(userId: string, email: string): Promise<TotpSetup> {
@@ -50,6 +53,7 @@ export class MfaTotpService {
         totpSecretEnc: this.encryption.encrypt(secret.base32),
       },
     });
+    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.totp.setup_started", category: "AUTH", severity: "MEDIUM", resourceType: "MfaDevice", resourceId: device.id });
 
     return {
       deviceId: device.id,
@@ -81,6 +85,7 @@ export class MfaTotpService {
     });
 
     const recoveryCodes = await this.recoveryCodes.generate(userId);
+    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.enrolled", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: deviceId, metadata: { reasonCode: "totp" } });
     return { recoveryCodes };
   }
 
@@ -91,6 +96,7 @@ export class MfaTotpService {
     if (!device) throw new NotFoundException("TOTP device not found");
     await this.prisma.mfaDevice.delete({ where: { id: deviceId } });
     await this.recoveryCodes.deleteAllIfNoOtherMfaDevices(userId);
+    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.device.removed", category: "AUTH", severity: "HIGH", resourceType: "MfaDevice", resourceId: deviceId, metadata: { reasonCode: "totp" } });
   }
 
   /** Used by MfaService at login-completion time. */

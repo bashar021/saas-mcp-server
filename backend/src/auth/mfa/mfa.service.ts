@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   ForbiddenException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
@@ -11,6 +12,7 @@ import { AuthService, type SuccessLoginOutcome } from "../auth.service";
 import { MfaTotpService } from "./mfa-totp.service";
 import { MfaWebauthnService } from "./mfa-webauthn.service";
 import { RecoveryCodesService } from "./recovery-codes.service";
+import { AuditService } from "../../audit/audit.service";
 
 export type MfaMethod = "totp" | "webauthn" | "recovery";
 
@@ -29,6 +31,7 @@ export class MfaService {
     private readonly webauthnService: MfaWebauthnService,
     private readonly recoveryCodesService: RecoveryCodesService,
     private readonly metrics: AuthMetricsService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   /** Resolves which user an in-flight MFA challenge belongs to, WITHOUT
@@ -86,6 +89,9 @@ export class MfaService {
         method,
         status: "challenge_invalid",
       });
+      if (challenge?.organizationId) {
+        await this.recordMfaOutcome(challenge.organizationId, challenge.userId, "auth.mfa.failed", "challenge_invalid", "FAILURE");
+      }
       throw new UnauthorizedException("Invalid or expired MFA challenge");
     }
 
@@ -112,13 +118,38 @@ export class MfaService {
 
     if (!verified) {
       this.metrics.mfaVerificationTotal.inc({ method, status: "failed" });
+      if (challenge.organizationId) await this.recordMfaOutcome(challenge.organizationId, challenge.userId, "auth.mfa.failed", "verification_failed", "FAILURE");
       throw new UnauthorizedException("MFA verification failed");
     }
 
-    await this.prisma.mfaChallenge.update({
-      where: { id: challenge.id },
-      data: { consumedAt: new Date() },
-    });
+    if (challenge.organizationId && this.audit) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.mfaChallenge.update({
+          where: { id: challenge.id },
+          data: { consumedAt: new Date() },
+        });
+        await this.audit!.recordForOrganizationInTransaction(
+          tx,
+          challenge.organizationId!,
+          {
+            actorId: challenge.userId,
+            actorType: "user",
+            eventType: "auth.mfa.succeeded",
+            category: "AUTH",
+            severity: "INFO",
+            outcome: "SUCCESS",
+            resourceType: "user",
+            resourceId: challenge.userId,
+            metadata: { reasonCode: method },
+          },
+        );
+      });
+    } else {
+      await this.prisma.mfaChallenge.update({
+        where: { id: challenge.id },
+        data: { consumedAt: new Date() },
+      });
+    }
     this.metrics.mfaVerificationTotal.inc({ method, status: "success" });
 
     const user = await this.prisma.user.findUniqueOrThrow({
@@ -144,5 +175,25 @@ export class MfaService {
         rememberMe: challenge.rememberMe,
       },
     );
+  }
+
+  private async recordMfaOutcome(
+    organizationId: string,
+    userId: string,
+    eventType: string,
+    reasonCode: string,
+    outcome: "SUCCESS" | "FAILURE",
+  ): Promise<void> {
+    await this.audit?.recordForOrganization(organizationId, {
+      actorId: userId,
+      actorType: "user",
+      eventType,
+      category: "AUTH",
+      severity: outcome === "FAILURE" ? "HIGH" : "INFO",
+      outcome,
+      resourceType: "user",
+      resourceId: userId,
+      metadata: { reasonCode },
+    });
   }
 }

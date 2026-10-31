@@ -1,5 +1,13 @@
 # Background Job Infrastructure — The Async Backbone
 
+## Tenant context integration update — 2026-11-01
+
+Worker execution trusts only a durable outbox row ID, reloads the event from PostgreSQL, validates active organization and actor membership, and creates `resolvedVia: job` context. The persisted event ID now follows the context as correlation metadata and is copied into audit records that do not provide an explicit correlation value. Separate process/DB-role deployment remains B30.4; B20.7 runtime integration checks remain open.
+
+## B30.2 Redis operations update — 2026-11-01
+
+The local Compose stack now scrapes a pinned Redis exporter over the internal network, with no host-published exporter port. Prometheus reports `redis_up=1`; alerts cover exporter loss, Redis memory above 80% of its configured maximum, and rejected connections. The exporter receives the existing Redis password from the Compose environment. A temporary Redis key survived a local Redis restart, the probe key was deleted, and a controlled outage returned bounded readiness with Redis unavailable; after recovery the API reconnected and readiness returned Redis `ok`. Production HA/alert routing and disk-full drills remain operational acceptance work; B30.2 stays in progress until those are recorded.
+
 ## Execution amendment — 2026-10-26
 
 - **Plan ID / stage:** JOBS / D; implementation remains pending unless the baseline below says partial.

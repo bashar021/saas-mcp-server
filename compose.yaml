@@ -161,6 +161,18 @@ services:
       mcp:
         condition: service_healthy
 
+  # B30.2: Redis server counters, memory and persistence state are exported
+  # without publishing the exporter port on the host.
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.67.0
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-local-dev-redis-password-change-me}
+    depends_on:
+      redis:
+        condition: service_healthy
+
   # Local database browser. It uses the restricted runtime database identity
   # and is bound to loopback; do not publish this service in a production stack.
   prisma-studio:

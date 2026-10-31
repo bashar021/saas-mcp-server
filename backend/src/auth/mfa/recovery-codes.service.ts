@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import * as argon2 from "argon2";
 import { PrismaService } from "../../database/prisma.service";
+import { AuditService } from "../../audit/audit.service";
 
 const RECOVERY_CODE_COUNT = 10;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
@@ -14,7 +15,7 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
  */
 @Injectable()
 export class RecoveryCodesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly audit?: AuditService) {}
 
   /** Regenerating always invalidates all existing codes first (plan's
    * documented "Regeneration" behavior). */
@@ -32,6 +33,7 @@ export class RecoveryCodesService {
         })),
       ),
     });
+    await this.audit?.record({ actorId: userId, actorType: "user", eventType: "auth.mfa.recovery_codes.regenerated", category: "AUTH", severity: "HIGH", resourceType: "User", resourceId: userId });
     return rawCodes;
   }
 

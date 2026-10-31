@@ -8,12 +8,13 @@
 - **Fresh-start baseline:** As of the 2026-10-26 fresh-start reset ([plan-execution-contract.md](plan-execution-contract.md#scope-decision--fresh-start-no-existing-code-dependency-2026-10-26)), the only files under `mcp/` are `document/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `.gitignore`. This plan is a build spec for an empty filesystem — any references below to "current" source, pre-existing modules, 9-model schema, stub guard, or a running `compose.yaml` are historical; apply this plan to the greenfield build.
 - **Correction:** Delivery is at least once. Unique provider event ID and transactional state transitions provide idempotent processing, not an exactly-once guarantee for external effects.
 - **Acceptance gate:** Invalid signature fails before parsing side effects; acknowledge only after durable receipt; concurrent duplicates, delayed events and DLQ replay are tested.
+- **B50.4 implementation update — 2026-11-01:** Added an MFA-protected platform-admin replay route scoped by organization and provider event ID. It accepts only failed/dead receipts, serializes concurrent replay, resets the receipt and enqueues a fresh durable outbox event in one transaction, and writes tenant plus platform audit records using a reason code. Hosted Stripe signature, delivery and replay-drill evidence remain open.
 - **Recovery gate:** Apply the rollout, rollback, tenant-isolation and test requirements in [plan-execution-contract.md](plan-execution-contract.md#delivery-gates). Capture evidence before marking this plan complete.
 
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
+> **Status**: In progress (2026-11-01). Signed receipt/outbox handling and MFA-gated platform replay are implemented; live provider signature and replay/delivery drills remain open.
 > **Last updated**: 2026-10-26
 > **Scope**: Stripe webhook reception, signature verification, event deduplication, idempotent handler dispatch, every Stripe event type our system consumes, internal event bus architecture, dead letter queue, retry strategy, event replay, observability, and the integration surface that connects Stripe's async events to Modules 1–3 and the Multi-Tenancy layer  
 > **Depends on**: SUB, JOBS; authoritative gates are listed above and in [modules.md](modules.md).

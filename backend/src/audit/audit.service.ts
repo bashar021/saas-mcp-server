@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import { requireTenantContext } from "../database/tenant-context.store";
+import { getTenantContext } from "../database/tenant-context.store";
 import {
   withOrganizationTransaction,
   withTenantTransaction,
@@ -55,8 +56,9 @@ export class AuditService {
 
   recordInTransaction(tx: Prisma.TransactionClient, input: AuditRecordInput) {
     const { organizationId } = requireTenantContext();
-    this.validate(input);
-    return this.writeAuditAndIntegrationEvent(tx, organizationId, input);
+    const contextual = { ...input, correlationId: input.correlationId ?? getTenantContext()?.correlationId };
+    this.validate(contextual);
+    return this.writeAuditAndIntegrationEvent(tx, organizationId, contextual);
   }
 
   /**
@@ -69,11 +71,12 @@ export class AuditService {
     organizationId: string,
     input: AuditRecordInput,
   ) {
-    this.validate(input);
+    const contextual = { ...input, correlationId: input.correlationId ?? getTenantContext()?.correlationId };
+    this.validate(contextual);
     return tx
       .$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`
       .then(() =>
-        this.writeAuditAndIntegrationEvent(tx, organizationId, input),
+        this.writeAuditAndIntegrationEvent(tx, organizationId, contextual),
       );
   }
 

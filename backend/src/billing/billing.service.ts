@@ -11,6 +11,8 @@ import { requireTenantContext } from "../database/tenant-context.store";
 import { withTenantTransaction } from "../database/with-tenant-transaction";
 import { loadEnvironment } from "../config/environment";
 import { StripeApiClient } from "./stripe-api.client";
+import { AuditService } from "../audit/audit.service";
+import { Optional } from "@nestjs/common";
 
 const ACTIVE_STATUSES: SubscriptionStatus[] = ["TRIALING", "ACTIVE", "PAST_DUE", "UNPAID", "PAUSED"];
 
@@ -19,6 +21,7 @@ export class BillingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripe: StripeApiClient,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async createCheckout(priceId: string, idempotencyKey: string) {
@@ -64,6 +67,7 @@ export class BillingService {
     }, `checkout:${context.organizationId}:${idempotencyKey}`);
     if (typeof session.url !== "string" || !Number.isInteger(session.expires_at)) throw new ServiceUnavailableException("Billing provider returned an invalid checkout session");
     const saved = await withTenantTransaction(this.prisma, (tx) => tx.checkoutSession.update({ where: { id: marker.id }, data: { providerCheckoutSessionId: session.id, providerUrl: session.url, expiresAt: new Date(session.expires_at * 1000) }, select: { id: true, providerUrl: true, expiresAt: true } }));
+    await this.recordBillingAction("billing.checkout.created", saved.id);
     return { id: saved.id, url: saved.providerUrl, expiresAt: saved.expiresAt };
   }
 
@@ -80,6 +84,7 @@ export class BillingService {
     const sub = await withTenantTransaction(this.prisma, (tx) => tx.subscription.findFirst({ where: { organizationId: context.organizationId, status: { in: ACTIVE_STATUSES } } }));
     if (!sub) throw new NotFoundException("Active subscription not found");
     const updated = await this.stripe.request("POST", `subscriptions/${encodeURIComponent(sub.providerSubscriptionId)}`, { cancel_at_period_end: atPeriodEnd }, `cancel:${sub.providerSubscriptionId}:${atPeriodEnd}`);
+    await this.recordBillingAction("billing.subscription.cancel_requested", sub.id);
     // Entitlement status is reconciled from the signed subscription webhook, never this request response.
     return { id: sub.id, cancelAtPeriodEnd: Boolean(updated.cancel_at_period_end), status: sub.status };
   }
@@ -89,6 +94,7 @@ export class BillingService {
     const sub = await withTenantTransaction(this.prisma, (tx) => tx.subscription.findFirst({ where: { organizationId: context.organizationId, status: { in: ACTIVE_STATUSES }, cancelAtPeriodEnd: true } }));
     if (!sub) throw new NotFoundException("Subscription with a pending cancellation was not found");
     const updated = await this.stripe.request("POST", `subscriptions/${encodeURIComponent(sub.providerSubscriptionId)}`, { cancel_at_period_end: false }, `resume-cancel:${sub.providerSubscriptionId}`);
+    await this.recordBillingAction("billing.subscription.resume_requested", sub.id);
     return { id: sub.id, cancelAtPeriodEnd: Boolean(updated.cancel_at_period_end), status: sub.status };
   }
 
@@ -109,6 +115,7 @@ export class BillingService {
       proration_behavior: "create_prorations",
       payment_behavior: "allow_incomplete",
     }, `plan-change:${sub.providerSubscriptionId}:${idempotencyKey}`);
+    await this.recordBillingAction("billing.subscription.plan_change_requested", sub.id);
     // OrgPlan changes only after the signed subscription.updated webhook is reconciled.
     return { id: sub.id, status: sub.status, changePending: true };
   }
@@ -129,6 +136,7 @@ export class BillingService {
       await tx.paymentMethod.updateMany({ where: { organizationId }, data: { isDefault: false } });
       await tx.paymentMethod.update({ where: { id: method.id }, data: { isDefault: true } });
     });
+    await this.recordBillingAction("billing.payment_method.default_changed", method.id);
     return { id: method.id, isDefault: true };
   }
 
@@ -138,6 +146,7 @@ export class BillingService {
     if (!method) throw new NotFoundException("Payment method not found");
     await this.stripe.request("POST", `payment_methods/${encodeURIComponent(method.providerPaymentMethodId)}/detach`, {}, `detach-payment:${method.providerPaymentMethodId}`);
     await withTenantTransaction(this.prisma, (tx) => tx.paymentMethod.deleteMany({ where: { id: method.id, organizationId } }));
+    await this.recordBillingAction("billing.payment_method.removed", method.id);
     return { id: method.id, removed: true };
   }
 
@@ -148,6 +157,7 @@ export class BillingService {
     const base = loadEnvironment().BILLING_APP_URL.replace(/\/$/, "");
     const portal = await this.stripe.request("POST", "billing_portal/sessions", { customer: customer.providerCustomerId, return_url: `${base}/billing` }, `portal:${context.organizationId}:${Date.now()}`);
     if (typeof portal.url !== "string") throw new ServiceUnavailableException("Billing provider returned an invalid portal session");
+    await this.recordBillingAction("billing.portal.created", customer.id);
     return { url: portal.url };
   }
 
@@ -211,6 +221,19 @@ export class BillingService {
 
   private requireOwner() {
     if (requireTenantContext().role !== "OWNER") throw new ForbiddenException("Only the organization owner can manage billing");
+  }
+
+  private recordBillingAction(eventType: string, resourceId: string) {
+    const context = requireTenantContext();
+    return this.audit?.record({
+      actorId: context.userId,
+      actorType: context.resolvedVia === "api_key" ? "api_key" : "user",
+      eventType,
+      category: "ORGANIZATION",
+      severity: "MEDIUM",
+      resourceType: "Billing",
+      resourceId,
+    });
   }
   private requireBilling() {
     if (!this.stripe.enabled()) throw new ServiceUnavailableException("Billing is not enabled for this deployment");
