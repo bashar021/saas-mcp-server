@@ -12,6 +12,8 @@ import { PrismaService } from "../database/prisma.service";
 import { SessionService } from "../session/session.service";
 import { AuthMetricsService } from "./auth-metrics.service";
 import { EmailDeliveryService } from "../email/email-delivery.service";
+import { OutboxService } from "../jobs/outbox.service";
+import { loadEnvironment } from "../config/environment";
 import { PasswordService } from "./password.service";
 import { TokenService, type AccessTokenPayload } from "./token.service";
 import { generateOrgSlug } from "./org-slug.util";
@@ -84,6 +86,7 @@ export class AuthService {
     private readonly sessionService: SessionService,
     private readonly metrics: AuthMetricsService,
     @Optional() private readonly email?: EmailDeliveryService,
+    @Optional() private readonly outbox?: OutboxService,
   ) {}
 
   async login(
@@ -449,7 +452,9 @@ export class AuthService {
         data: {
           name: `${name}'s Organization`,
           slug: generateOrgSlug(name),
-          status: "PENDING_SETUP",
+          status: loadEnvironment().JOBS_ENABLED
+            ? "PENDING_SETUP"
+            : "ACTIVE",
           plan: "FREE",
         },
       });
@@ -462,6 +467,14 @@ export class AuthService {
           status: "ACTIVE",
           joinedAt: new Date(),
         },
+      });
+
+      await this.outbox?.recordInTransaction(tx, {
+        eventType: "tenant.provision",
+        schemaVersion: 1,
+        organizationId: org.id,
+        actorUserId: newUser.id,
+        payload: { organizationId: org.id },
       });
 
       await tx.passwordHistory.create({

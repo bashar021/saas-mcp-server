@@ -20,6 +20,25 @@ export class OutboxService {
     tx: Prisma.TransactionClient,
     envelope: OutboxEnvelope,
   ): Promise<OutboxEvent> {
+    return this.createInTransaction(tx, envelope, false);
+  }
+
+  /** Use only after the caller has independently verified membership in the explicit target organization. */
+  recordForVerifiedOrganizationInTransaction(
+    tx: Prisma.TransactionClient,
+    envelope: OutboxEnvelope,
+  ): Promise<OutboxEvent> {
+    if (!envelope.organizationId) {
+      throw new TypeError("Verified organization scope is required");
+    }
+    return this.createInTransaction(tx, envelope, true);
+  }
+
+  private createInTransaction(
+    tx: Prisma.TransactionClient,
+    envelope: OutboxEnvelope,
+    verifiedOrganizationScope: boolean,
+  ): Promise<OutboxEvent> {
     if (!/^[a-z][a-z0-9_.-]{1,99}$/i.test(envelope.eventType)) {
       throw new TypeError("Invalid outbox event type");
     }
@@ -32,7 +51,11 @@ export class OutboxService {
     const context = getTenantContext();
     const organizationId =
       envelope.organizationId ?? context?.organizationId ?? null;
-    if (context && organizationId !== context.organizationId) {
+    if (
+      !verifiedOrganizationScope &&
+      context &&
+      organizationId !== context.organizationId
+    ) {
       throw new Error("Outbox tenant must match authenticated tenant context");
     }
     return tx.outboxEvent.create({

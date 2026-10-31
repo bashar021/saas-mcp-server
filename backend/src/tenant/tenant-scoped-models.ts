@@ -23,6 +23,9 @@ export const TENANT_SCOPED_MODELS = [
   "PrivacyPolicy",
   "PrivacyRule",
   "PrivacyAllowedField",
+  "TenantEntitlementOverride",
+  "QuotaUsage",
+  "QuotaReservation",
 ] as const;
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];
@@ -43,6 +46,9 @@ export const RLS_ENABLED_MODELS = [
   "PrivacyPolicy",
   "PrivacyRule",
   "PrivacyAllowedField",
+  "TenantEntitlementOverride",
+  "QuotaUsage",
+  "QuotaReservation",
 ] as const;
 
 export type RlsEnabledModel = (typeof RLS_ENABLED_MODELS)[number];

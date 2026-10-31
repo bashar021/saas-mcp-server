@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service";
 import { requireTenantContext } from "../database/tenant-context.store";
@@ -9,12 +10,14 @@ import { withTenantTransaction } from "../database/with-tenant-transaction";
 import { AuditService } from "../audit/audit.service";
 import { applyPrivacyPolicy, parsePrivacyPath } from "./privacy-path";
 import type { CreatePrivacyPolicyDto } from "./dto/create-privacy-policy.dto";
+import { QuotaService } from "../quotas/quota.service";
 
 @Injectable()
 export class PrivacyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly quotas?: QuotaService,
   ) {}
 
   list() {
@@ -46,6 +49,17 @@ export class PrivacyService {
     for (const field of input.allowedFields) parsePrivacyPath(field.dataPath);
 
     return withTenantTransaction(this.prisma, async (tx) => {
+      if (this.quotas && input.rules.length > 0) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_privacy_rules",
+          (client) => client.privacyRule.count({
+            where: { organizationId, policy: { status: { in: ["DRAFT", "ACTIVE"] } } },
+          }),
+          input.rules.length,
+        );
+      }
       const latest = await tx.privacyPolicy.findFirst({
         where: { organizationId, policyKey: key },
         orderBy: { version: "desc" },

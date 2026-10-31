@@ -17,6 +17,11 @@ import { generateOrgSlug } from "../auth/org-slug.util";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
 import { isPermission, rolePermissions } from "../rbac/permissions";
 import { EmailDeliveryService } from "../email/email-delivery.service";
+import { OutboxService } from "../jobs/outbox.service";
+import { loadEnvironment } from "../config/environment";
+import { QuotaService } from "../quotas/quota.service";
+import { EntitlementService } from "../catalog/entitlement.service";
+import { withOrganizationTransaction } from "../database/with-tenant-transaction";
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -26,6 +31,9 @@ export class OrganizationsService {
     private readonly prisma: PrismaService,
     private readonly apiKeys: ApiKeyService,
     @Optional() private readonly email?: EmailDeliveryService,
+    @Optional() private readonly outbox?: OutboxService,
+    @Optional() private readonly quotas?: QuotaService,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   async create(user: AuthenticatedUser, name: string) {
@@ -34,7 +42,9 @@ export class OrganizationsService {
         data: {
           name: name.trim(),
           slug: generateOrgSlug(name),
-          status: "ACTIVE",
+          status: loadEnvironment().JOBS_ENABLED
+            ? "PENDING_SETUP"
+            : "ACTIVE",
           plan: "FREE",
         },
       });
@@ -46,6 +56,13 @@ export class OrganizationsService {
           status: "ACTIVE",
           joinedAt: new Date(),
         },
+      });
+      await this.outbox?.recordForVerifiedOrganizationInTransaction(tx, {
+        eventType: "tenant.provision",
+        schemaVersion: 1,
+        organizationId: created.id,
+        actorUserId: user.userId,
+        payload: { organizationId: created.id },
       });
       return created;
     });
@@ -121,6 +138,7 @@ export class OrganizationsService {
     await this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireOwner(user, organizationId, tx);
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
       const organization = await tx.organization.findFirst({
         where: { id: organizationId, status: "ACTIVE", deletedAt: null },
         select: { id: true },
@@ -146,8 +164,71 @@ export class OrganizationsService {
         where: { organizationId, acceptedAt: null, expiresAt: { gt: now } },
         data: { expiresAt: now },
       });
+      await tx.auditEvent.create({
+        data: { organizationId, actorId: user.userId, actorType: "user", eventType: "organization.deactivated", category: "ORGANIZATION", resourceType: "organization", resourceId: organizationId },
+      });
+      await this.outbox?.recordForVerifiedOrganizationInTransaction(tx, {
+        eventType: "tenant.deactivated", schemaVersion: 1, organizationId, actorUserId: user.userId, payload: { organizationId },
+      });
     });
     return { id: organizationId, status: "DEACTIVATED" as const };
+  }
+
+  async suspend(user: AuthenticatedUser, organizationId: string, reason?: string) {
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireOwner(user, organizationId, tx);
+      const org = await tx.organization.findFirst({ where: { id: organizationId, deletedAt: null }, select: { status: true } });
+      if (!org) throw new NotFoundException("Organization not found");
+      if (org.status === "SUSPENDED") return { id: organizationId, status: org.status };
+      if (org.status !== "ACTIVE") throw new ConflictException("Organization cannot be suspended from its current state");
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
+      await tx.organization.update({ where: { id: organizationId }, data: { status: "SUSPENDED" } });
+      await tx.session.updateMany({ where: { organizationId, revokedAt: null }, data: { revokedAt: now, revokedReason: "organization_suspended" } });
+      await tx.refreshToken.updateMany({ where: { organizationId, revokedAt: null }, data: { revokedAt: now, revokeReason: "organization_suspended" } });
+      await tx.apiKey.updateMany({ where: { organizationId, revokedAt: null }, data: { revokedAt: now } });
+      await tx.invitation.updateMany({ where: { organizationId, acceptedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now } });
+      await tx.auditEvent.create({ data: { organizationId, actorId: user.userId, actorType: "user", eventType: "organization.suspended", category: "ORGANIZATION", severity: "MEDIUM", resourceType: "organization", resourceId: organizationId, metadata: reason ? { reasonCode: reason.slice(0, 128) } : {} } });
+      await this.outbox?.recordForVerifiedOrganizationInTransaction(tx, { eventType: "tenant.suspended", schemaVersion: 1, organizationId, actorUserId: user.userId, payload: { organizationId } });
+      return { id: organizationId, status: "SUSPENDED" as const };
+    });
+  }
+
+  async reactivate(user: AuthenticatedUser, organizationId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrganization(tx, organizationId);
+      await this.requireOwner(user, organizationId, tx);
+      const org = await tx.organization.findUnique({ where: { id: organizationId }, select: { status: true, deletedAt: true } });
+      if (!org || org.status === "DEACTIVATED") throw new NotFoundException("Organization not found");
+      if (org.status === "ACTIVE") return { id: organizationId, status: "ACTIVE" as const };
+      if (org.status !== "SUSPENDED") throw new ConflictException("Organization cannot be reactivated from its current state");
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
+      await tx.organization.update({ where: { id: organizationId }, data: { status: "ACTIVE", deletedAt: null } });
+      await tx.auditEvent.create({ data: { organizationId, actorId: user.userId, actorType: "user", eventType: "organization.reactivated", category: "ORGANIZATION", resourceType: "organization", resourceId: organizationId } });
+      await this.outbox?.recordForVerifiedOrganizationInTransaction(tx, { eventType: "tenant.reactivated", schemaVersion: 1, organizationId, actorUserId: user.userId, payload: { organizationId } });
+      return { id: organizationId, status: "ACTIVE" as const };
+    });
+  }
+
+  async exportData(user: AuthenticatedUser, organizationId: string) {
+    const membership = await this.requireActiveMembership(user.userId, organizationId);
+    if (membership.role !== "OWNER") throw new ForbiddenException("Only the organization owner may export tenant data");
+    if (!this.entitlements) throw new ForbiddenException("Data export is unavailable");
+    return withOrganizationTransaction(this.prisma, organizationId, async (tx) => {
+      await this.entitlements!.requireFeature("data_export");
+      const organization = await tx.organization.findFirst({ where: { id: organizationId, status: "ACTIVE", deletedAt: null }, select: { id: true, name: true, slug: true, plan: true, createdAt: true } });
+      if (!organization) throw new NotFoundException("Organization not found");
+      const [memberships, backendServices, tools, privacyPolicies, auditEvents] = await Promise.all([
+        tx.membership.findMany({ where: { organizationId }, take: 10_001, select: { role: true, status: true, createdAt: true, joinedAt: true, user: { select: { id: true, name: true, email: true, status: true } } } }),
+        tx.backendService.findMany({ where: { organizationId }, take: 10_001, select: { id: true, name: true, slug: true, status: true, authMode: true, timeoutMs: true, createdAt: true } }),
+        tx.tool.findMany({ where: { organizationId }, take: 10_001, include: { versions: { take: 100, orderBy: { version: "asc" }, select: { version: true, inputSchema: true, outputSchema: true, requestMapping: true, responseMapping: true, privacyPolicyKey: true, createdAt: true } }, accessPolicies: { select: { role: true, canExecute: true } } } }),
+        tx.privacyPolicy.findMany({ where: { organizationId }, take: 10_001, include: { rules: { take: 1000 }, allowedFields: { take: 1000 } } }),
+        tx.auditEvent.findMany({ where: { organizationId }, take: 10_001, orderBy: { createdAt: "desc" } }),
+      ]);
+      if ([memberships, backendServices, tools, privacyPolicies, auditEvents].some((rows) => rows.length > 10_000)) throw new ConflictException("Tenant export exceeds synchronous export limits");
+      return { schemaVersion: 1, exportedAt: new Date().toISOString(), organization, memberships, backendServices, tools, privacyPolicies, auditEvents };
+    });
   }
 
   async listMembers(user: AuthenticatedUser, organizationId: string) {
@@ -226,6 +307,30 @@ export class OrganizationsService {
         throw new ConflictException(
           "A valid invitation already exists for this email",
         );
+      if (this.quotas) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_members",
+          async (client) => {
+            const [members, pendingInvitations] = await Promise.all([
+              client.membership.count({ where: { organizationId, status: "ACTIVE" } }),
+              client.invitation.count({
+                where: { organizationId, acceptedAt: null, expiresAt: { gt: now } },
+              }),
+            ]);
+            return members + pendingInvitations;
+          },
+        );
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_invitations_pending",
+          (client) => client.invitation.count({
+            where: { organizationId, acceptedAt: null, expiresAt: { gt: now } },
+          }),
+        );
+      }
       const created = await tx.invitation.create({
         data: {
           email: email.trim(),
@@ -253,7 +358,7 @@ export class OrganizationsService {
         normalizedEmail,
         "invitation",
         { token: rawToken, organizationName: organization.name },
-        { organizationId, actorUserId: actor.userId },
+        { organizationId, actorUserId: actor.userId, verifiedOrganizationScope: true },
       );
       return created;
     });
@@ -285,6 +390,31 @@ export class OrganizationsService {
         invitation.organization.deletedAt
       ) {
         throw new NotFoundException("Invitation not found or expired");
+      }
+
+      await this.lockOrganization(tx, invitation.organizationId);
+      if (this.quotas) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          invitation.organizationId,
+          "max_members",
+          async (client) => {
+            const [members, pendingInvitations] = await Promise.all([
+              client.membership.count({
+                where: { organizationId: invitation.organizationId, status: "ACTIVE" },
+              }),
+              client.invitation.count({
+                where: {
+                  organizationId: invitation.organizationId,
+                  acceptedAt: null,
+                  expiresAt: { gt: now },
+                },
+              }),
+            ]);
+            return members + pendingInvitations;
+          },
+          0,
+        );
       }
 
       const existing = await tx.membership.findUnique({
@@ -470,6 +600,14 @@ export class OrganizationsService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireManager(user, organizationId, tx);
+      if (this.quotas) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_api_keys",
+          (client) => client.apiKey.count({ where: { organizationId, revokedAt: null } }),
+        );
+      }
       return this.apiKeys.create(
         organizationId,
         user.userId,

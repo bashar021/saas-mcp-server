@@ -237,7 +237,13 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       where: { id: event.organizationId },
       select: { id: true, slug: true, plan: true, status: true },
     });
-    if (!organization || organization.status !== OrganizationStatus.ACTIVE) {
+    const isProvisioning =
+      event.eventType === "tenant.provision" &&
+      organization?.status === OrganizationStatus.PENDING_SETUP;
+    if (
+      !organization ||
+      (organization.status !== OrganizationStatus.ACTIVE && !isProvisioning)
+    ) {
       throw new Error("job_tenant_inactive");
     }
     if (!event.actorUserId) {

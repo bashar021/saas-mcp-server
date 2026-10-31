@@ -133,6 +133,29 @@ enum JobReceiptStatus {
   FAILED
 }
 
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum PriceType {
+  RECURRING
+  ONE_TIME
+}
+
+enum PriceStatus {
+  ACTIVE
+  ARCHIVED
+  DRAFT
+}
+
+enum QuotaReservationStatus {
+  PENDING
+  COMMITTED
+  RELEASED
+  EXPIRED
+}
+
 model User {
   id                  String              @id @default(uuid()) @db.Uuid
   email               String              @unique
@@ -193,11 +216,124 @@ model Organization {
   refreshTokens    RefreshToken[]
   mfaChallenges    MfaChallenge[]
   invitations      Invitation[]
+  entitlementOverrides TenantEntitlementOverride[]
+  quotaUsage       QuotaUsage[]
+  quotaReservations QuotaReservation[]
 
   @@index([status])
   @@index([plan])
   @@index([deletedAt])
   @@map("organizations")
+}
+
+/// Internal catalog source of truth. OrganizationPlan remains the selected
+/// tier key; product and price revisions are kept separately from subscriptions.
+model BillingProduct {
+  id          String              @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String              @unique
+  description String?
+  orgPlan     OrganizationPlan    @unique @map("org_plan")
+  active      Boolean             @default(true)
+  displayOrder Int                @default(0) @map("display_order")
+  trialDays   Int                 @default(0) @map("trial_days")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  prices      BillingPrice[]
+  entitlements ProductEntitlement[]
+
+  @@index([active, displayOrder])
+  @@map("billing_products")
+}
+
+model BillingPrice {
+  id            String          @id @default(uuid()) @db.Uuid
+  productId     String          @map("product_id") @db.Uuid
+  nickname      String?
+  unitAmount    Int             @map("unit_amount")
+  currency      String          @default("usd") @db.VarChar(3)
+  interval      BillingInterval?
+  intervalCount Int             @default(1) @map("interval_count")
+  type          PriceType       @default(RECURRING)
+  status        PriceStatus     @default(DRAFT)
+  lookupKey     String?         @unique @map("lookup_key")
+  version       Int             @default(1)
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+  product       BillingProduct  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, currency, interval, version])
+  @@index([productId, status])
+  @@map("billing_prices")
+}
+
+model ProductEntitlement {
+  id             String         @id @default(uuid()) @db.Uuid
+  productId      String         @map("product_id") @db.Uuid
+  entitlementType String        @map("entitlement_type")
+  entitlementKey String         @map("entitlement_key")
+  value          String
+  version        Int             @default(1)
+  effectiveFrom  DateTime        @default(now()) @map("effective_from")
+  effectiveUntil DateTime?       @map("effective_until")
+  product        BillingProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, entitlementType, entitlementKey, version])
+  @@index([productId, entitlementType, entitlementKey, effectiveFrom])
+  @@map("product_entitlements")
+}
+
+model TenantEntitlementOverride {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  entitlementType String      @map("entitlement_type")
+  entitlementKey String       @map("entitlement_key")
+  value          String
+  reason         String
+  createdByUserId String      @map("created_by_user_id") @db.Uuid
+  expiresAt      DateTime?    @map("expires_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, entitlementType, entitlementKey])
+  @@index([organizationId, expiresAt])
+  @@map("tenant_entitlement_overrides")
+}
+
+model QuotaUsage {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  quotaKey       String       @map("quota_key")
+  periodStart    DateTime     @map("period_start")
+  used           BigInt       @default(0)
+  reserved       BigInt       @default(0)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, quotaKey, periodStart])
+  @@index([organizationId, quotaKey, periodStart])
+  @@map("quota_usage")
+}
+
+model QuotaReservation {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @map("organization_id") @db.Uuid
+  quotaKey        String                @map("quota_key")
+  idempotencyKey  String                @map("idempotency_key")
+  amount          BigInt
+  periodStart     DateTime              @map("period_start")
+  status          QuotaReservationStatus @default(PENDING)
+  expiresAt       DateTime              @map("expires_at")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, quotaKey, periodStart, status])
+  @@index([status, expiresAt])
+  @@map("quota_reservations")
 }
 
 model BackendService {

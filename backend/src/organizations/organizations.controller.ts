@@ -33,6 +33,7 @@ import { InviteMemberDto } from "./dto/invite-member.dto";
 import { UpdateMembershipDto } from "./dto/update-membership.dto";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
 import { UpdateOrganizationApiKeyDto } from "./dto/update-api-key.dto";
+import { SuspendOrganizationDto } from "./dto/suspend-organization.dto";
 import { OrganizationsService } from "./organizations.service";
 import { PermissionsGuard } from "../rbac/permissions.guard";
 import { RequirePermissions } from "../rbac/require-permissions.decorator";
@@ -94,6 +95,26 @@ export class OrganizationsController {
     @Param("id", ParseUUIDPipe) id: string,
   ) {
     return this.organizations.deactivate(user, id);
+  }
+
+  @Post("organizations/:id/suspend")
+  @RequirePermissions("organization:delete")
+  @HttpCode(HttpStatus.OK)
+  suspend(@CurrentUser() user: AuthenticatedUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: SuspendOrganizationDto) {
+    return this.organizations.suspend(user, id, dto.reason);
+  }
+
+  @Post("organizations/:id/reactivate")
+  @RequirePermissions("organization:update")
+  @HttpCode(HttpStatus.OK)
+  reactivate(@CurrentUser() user: AuthenticatedUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.organizations.reactivate(user, id);
+  }
+
+  @Get("organizations/:id/export")
+  @RequirePermissions("organization:read")
+  exportData(@CurrentUser() user: AuthenticatedUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.organizations.exportData(user, id);
   }
 
   @Post("organizations/:id/switch")

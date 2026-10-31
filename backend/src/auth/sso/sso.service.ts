@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, Optional, UnauthorizedException } from "@nestjs/common";
 import type { MembershipRole } from "@prisma/client";
 import * as samlify from "samlify";
 import { loadEnvironment } from "../../config/environment";
@@ -12,6 +12,7 @@ import { AccountLinkingService } from "../account-linking.service";
 import { AuthMetricsService } from "../auth-metrics.service";
 import { AuthService, type LoginOutcome } from "../auth.service";
 import { mapSamlAssertionToIdentity } from "./saml-assertion-mapper";
+import { EntitlementService } from "../../catalog/entitlement.service";
 
 // AM plan section 6/19: samlify refuses to parse ANY response until a schema
 // validator is registered ("Your application is potentially vulnerable
@@ -52,6 +53,7 @@ export class SsoService {
     private readonly accountLinking: AccountLinkingService,
     private readonly authService: AuthService,
     private readonly metrics: AuthMetricsService,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   async setConfig(
@@ -61,6 +63,7 @@ export class SsoService {
     if (requireTenantContext().organizationId !== organizationId) {
       throw new UnauthorizedException("SSO organization context mismatch");
     }
+    await this.entitlements?.requireFeature("sso_saml");
     await withTenantTransaction(this.prisma, (tx) =>
       tx.ssoConfiguration.upsert({
         where: { organizationId },
@@ -158,6 +161,12 @@ export class SsoService {
       throw new UnauthorizedException(
         `SSO is not configured for organization '${orgSlug}'`,
       );
+    }
+    if (this.entitlements) {
+      const entitlements = await this.entitlements.resolveForOrganizationSlug(orgSlug);
+      if (entitlements.feature.sso_saml !== "true") {
+        throw new UnauthorizedException("SSO is not available on this plan");
+      }
     }
     return { organization, config };
   }

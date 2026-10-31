@@ -15,6 +15,9 @@ import { McpModule } from "./mcp/mcp.module";
 import { RedisModule } from "./redis/redis.module";
 import { JobsModule } from "./jobs/jobs.module";
 import { EmailModule } from "./email/email.module";
+import { TenantProvisioningModule } from "./organizations/tenant-provisioning.module";
+import { CatalogModule } from "./catalog/catalog.module";
+import { QuotasModule } from "./quotas/quotas.module";
 
 @Module({
   imports: [
@@ -34,6 +37,9 @@ import { EmailModule } from "./email/email.module";
     RedisModule,
     JobsModule,
     EmailModule,
+    TenantProvisioningModule,
+    CatalogModule,
+    QuotasModule,
   ],
 })
 export class AppModule {}

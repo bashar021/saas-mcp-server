@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { isIP } from "node:net";
 import { PrismaService } from "../database/prisma.service";
@@ -9,6 +10,7 @@ import { withTenantTransaction } from "../database/with-tenant-transaction";
 import { AuditService } from "../audit/audit.service";
 import { requireTenantContext } from "../database/tenant-context.store";
 import type { CreateBackendServiceDto } from "./dto/create-backend-service.dto";
+import { QuotaService } from "../quotas/quota.service";
 
 function parseBaseUrl(value: string): URL {
   let url: URL;
@@ -38,6 +40,7 @@ export class BackendServicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly quotas?: QuotaService,
   ) {}
 
   list() {
@@ -72,6 +75,14 @@ export class BackendServicesService {
     if (!slug) throw new BadRequestException("Backend name is invalid");
 
     return withTenantTransaction(this.prisma, async (tx) => {
+      if (this.quotas) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_backend_services",
+          (client) => client.backendService.count({ where: { organizationId } }),
+        );
+      }
       const service = await tx.backendService.create({
         data: {
           organizationId,

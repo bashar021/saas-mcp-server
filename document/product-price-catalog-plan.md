@@ -2399,3 +2399,6 @@ New npm dependency: 1 (`stripe`).
 > **Dependencies**: This module creates the billing foundation (products, prices, entitlements, Stripe sync) that all subsequent billing modules build on. Module 2 (Subscription Lifecycle) creates subscriptions from these prices. Module 3 (Checkout) uses these prices in Stripe Checkout Sessions. Module 4 (Webhook Engine) handles Stripe events related to these products.
 
 > **Next Module**: Billing Module 2 — Subscription Lifecycle Management (create, update, cancel subscriptions; proration; billing cycles; invoice history).
+# Backend execution update — 2026-10-31
+
+**Implementation status: In progress (B40.1).** Backend Prisma models and the `20261031210000_catalog_entitlements_quotas` migration now define stable product/price identity, immutable price revisions, feature/limit entitlements, the FREE/STARTER/PROFESSIONAL/ENTERPRISE seed catalogue, and server-side `GET /catalog/products`. The catalog endpoint exposes no payment-provider identifiers. `prisma validate`, client generation and TypeScript typecheck passed. Apply and inspect the migration on the target PostgreSQL database before treating B40.1 as complete. Subscription/provider sync remains Stage 6.

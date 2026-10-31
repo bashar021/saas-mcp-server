@@ -2998,3 +2998,6 @@ New npm dependencies: 2 (`@nestjs/schedule`, `prom-client`).
 > **Dependencies**: This module consumes TenantContext from MT Module 1 (orgPlan, orgStatus), the data isolation layer from MT Module 2, and OrgSettings/PlanLimits from MT Module 4. It provides the enforcement layer that ALL other modules use to gate features, check quotas, and rate limit requests.
 
 > **This completes the Multi-Tenancy & Data Isolation Module** (all 5 sub-modules planned). Next section in the roadmap: **The Billing & Subscription Module**.
+# Backend execution update — 2026-10-31
+
+**Implementation status: In progress (B40.2/B40.3).** Added versioned catalogue entitlements, tenant override and quota accounting models, tenant RLS policies, fail-closed entitlement resolution, effective entitlement and quota endpoints, feature-gate decorator/guard, atomic idempotent quota reserve/commit/release operations, and resource-capacity checks in organization, API-key, backend-service, tool/version and privacy-policy creation paths. SSO is gated by the SAML entitlement. Prisma validation/client generation and TypeScript typecheck passed. Migration application, concurrent PostgreSQL race evidence, runtime usage reconciliation and production tenant-isolation checks remain required. Provider billing remains Stage 6.

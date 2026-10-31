@@ -149,7 +149,11 @@ export class EmailDeliveryService {
     to: string,
     template: EmailTemplate,
     data: Record<string, string>,
-    scope: { organizationId?: string; actorUserId?: string } = {},
+    scope: {
+      organizationId?: string;
+      actorUserId?: string;
+      verifiedOrganizationScope?: boolean;
+    } = {},
   ): Promise<void> {
     const environment = loadEnvironment();
     const normalizedTo = to.toLowerCase().trim();
@@ -167,13 +171,18 @@ export class EmailDeliveryService {
       { to: normalizedTo, template, data },
       environment.EMAIL_PAYLOAD_ENCRYPTION_KEY,
     );
-    await this.outbox.recordInTransaction(tx, {
+    const envelope = {
       eventType: "email.delivery.requested",
       schemaVersion: 1,
       payload: encrypted as unknown as Prisma.InputJsonValue,
       organizationId: scope.organizationId,
       actorUserId: scope.actorUserId,
-    });
+    };
+    if (scope.verifiedOrganizationScope) {
+      await this.outbox.recordForVerifiedOrganizationInTransaction(tx, envelope);
+    } else {
+      await this.outbox.recordInTransaction(tx, envelope);
+    }
   }
 
   async deliver(event: OutboxEvent): Promise<void> {

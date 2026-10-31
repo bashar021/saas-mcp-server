@@ -4,6 +4,7 @@ import {
   BadGatewayException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import type { MembershipRole, Prisma } from "@prisma/client";
 import type { CreateToolDto } from "./dto/create-tool.dto";
@@ -18,6 +19,7 @@ import { renderBackendRequest, renderToolResponse } from "./tool-mapping";
 import { SafeHttpExecutorService } from "../backend-services/safe-http-executor.service";
 import { PrivacyService } from "../privacy/privacy.service";
 import { hasRolePermission } from "../rbac/permissions";
+import { QuotaService } from "../quotas/quota.service";
 
 function validateMapping(mapping: Record<string, unknown>): void {
   const serialized = JSON.stringify(mapping);
@@ -70,6 +72,7 @@ export class ToolService {
     private readonly audit: AuditService,
     private readonly executor: SafeHttpExecutorService,
     private readonly privacy: PrivacyService,
+    @Optional() private readonly quotas?: QuotaService,
   ) {}
 
   list() {
@@ -139,6 +142,14 @@ export class ToolService {
     const normalizedName = normalizeToolName(input.name);
     if (!normalizedName) throw new BadRequestException("Tool name is invalid");
     return withTenantTransaction(this.prisma, async (tx) => {
+      if (this.quotas) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_tools",
+          (client) => client.tool.count({ where: { organizationId } }),
+        );
+      }
       const backend = await tx.backendService.findFirst({
         where: {
           id: input.backendServiceId,
@@ -215,6 +226,14 @@ export class ToolService {
         select: { id: true },
       });
       if (!tool) throw new NotFoundException("Draft tool not found");
+      if (this.quotas) {
+        await this.quotas.assertResourceCapacity(
+          tx,
+          organizationId,
+          "max_tool_versions_per_tool",
+          (client) => client.toolVersion.count({ where: { organizationId, toolId } }),
+        );
+      }
       if (
         input.privacyPolicyKey &&
         !(await tx.privacyPolicy.findFirst({
