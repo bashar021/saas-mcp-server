@@ -13,8 +13,8 @@
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
-> **Last updated**: 2026-10-26
+> **Status**: Partially implemented in backend; completion gates remain — see implementation-status.md
+> **Last updated**: 2026-10-31
 > **Scope**: The unified compliance and data privacy layer that makes the MCP SaaS legally defensible in GDPR, CCPA, SOC 2, and ISO 27001 regimes. Covers: consent management (ToS/Privacy Policy acceptance tracking with versioning), Data Subject Access Requests (DSAR — right to access, right to erasure, right to rectification, right to portability), cookie consent (banner + preference center), CCPA-specific controls (Do Not Sell, California disclosure), data classification & sensitivity tagging, automated PII scanning of stored data, data retention policy engine (plan-based + tenant-configurable), breach notification workflow (GDPR Art. 33/34 — 72-hour window), Record of Processing Activities (ROPA — Art. 30), Data Processing Agreement (DPA) management, sub-processor registry, compliance dashboard (audit-readiness posture view), data residency configuration (region selection for Enterprise), and the DPO (Data Protection Officer) contact configuration. This module UNIFIES the compliance features already scattered across 10+ modules into a coherent regulatory framework.  
 > **NOT to be confused with**: Security Hardening (technical security controls — WAF, HSTS, CSP headers). This module is about LEGAL compliance, not technical security. The two are complementary — security hardening protects data; this module ensures we can PROVE we're handling data lawfully.  
 > **Depends on**: LIFE, AUDIT, JOBS, FILE, SET; authoritative gates are listed above and in [modules.md](modules.md).

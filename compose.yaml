@@ -17,6 +17,7 @@ services:
       # This Compose file is the local developer stack. Swagger is enabled in
       # development; production deploys use docker/backend-deploy.compose.yaml.
       NODE_ENV: ${NODE_ENV:-development}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,::1,mcp}
       PORT: 4100
       LOG_LEVEL: ${LOG_LEVEL:-info}
       POSTGRES_USER: ${POSTGRES_USER:?Copy backend/.env.example to backend/.env first}

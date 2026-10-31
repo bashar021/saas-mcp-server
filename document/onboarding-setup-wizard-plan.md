@@ -13,8 +13,8 @@
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
-> **Last updated**: 2026-10-26
+> **Status**: Partially implemented in backend; completion gates remain — see implementation-status.md
+> **Last updated**: 2026-10-31
 > **Scope**: The guided post-signup experience that converts a new registration into an activated, productive tenant. Covers: the multi-step setup wizard (org profile completion, invite teammates, create first tool, connect first backend, choose plan), the persistent onboarding checklist that tracks completion across sessions, the contextual product tour (tooltip walkthrough of the dashboard), onboarding state tracking (DB model + API), email verification nudge, profile completion prompt, and the "empty state" patterns that guide users when they have zero content. This is the single most impactful module for activation and retention.  
 > **NOT to be confused with**: The registration flow itself (`POST /auth/register` — already defined in Auth Module 2). This module begins WHERE registration ends — after the user has an account and an org, but before they've done anything useful with it.  
 > **Depends on**: LIFE, SET; authoritative gates are listed above and in [modules.md](modules.md).

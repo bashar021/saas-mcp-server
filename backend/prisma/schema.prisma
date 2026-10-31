@@ -176,6 +176,31 @@ enum WebhookDeliveryStatus {
   FAILED
 }
 
+enum IpBlocklistScope {
+  GLOBAL
+  TENANT
+}
+
+enum DsarRequestType {
+  ACCESS
+  ERASURE
+  RECTIFICATION
+  PORTABILITY
+  OBJECTION
+  RESTRICTION
+}
+
+enum DsarRequestStatus {
+  SUBMITTED
+  ACKNOWLEDGED
+  VERIFYING
+  PROCESSING
+  EXTENDED
+  FULFILLED
+  REJECTED
+  CLOSED
+}
+
 enum SubscriptionStatus {
   TRIALING
   ACTIVE
@@ -215,50 +240,53 @@ enum StripeEventStatus {
 }
 
 model User {
-  id                     String                      @id @default(uuid()) @db.Uuid
-  email                  String                      @unique
-  normalizedEmail        String                      @unique @map("normalized_email")
-  name                   String
-  avatarUrl              String?                     @map("avatar_url")
-  passwordHash           String?                     @map("password_hash")
-  emailVerified          Boolean                     @default(false) @map("email_verified")
-  emailVerifiedAt        DateTime?                   @map("email_verified_at")
-  verificationToken      String?                     @unique @map("verification_token")
-  verificationExpiry     DateTime?                   @map("verification_expiry")
-  passwordResetToken     String?                     @unique @map("password_reset_token")
-  passwordResetExpiry    DateTime?                   @map("password_reset_expiry")
-  lastLoginAt            DateTime?                   @map("last_login_at")
-  failedLoginAttempts    Int                         @default(0) @map("failed_login_attempts")
-  lockedUntil            DateTime?                   @map("locked_until")
-  status                 UserStatus                  @default(PENDING_VERIFICATION)
-  deletedAt              DateTime?                   @map("deleted_at")
-  createdAt              DateTime                    @default(now()) @map("created_at")
-  updatedAt              DateTime                    @updatedAt @map("updated_at")
-  profileVersion         Int                         @default(1) @map("profile_version")
-  timezone               String?                     @db.VarChar(64)
-  locale                 String?                     @db.VarChar(16)
-  bio                    String?                     @db.VarChar(500)
-  phoneNumber            String?                     @map("phone_number") @db.VarChar(32)
-  notificationPreference UserNotificationPreference?
-  memberships            Membership[]
-  sessions               Session[]
-  refreshTokens          RefreshToken[]
-  passwordHistory        PasswordHistory[]
-  oauthAccounts          OAuthAccount[]
-  apiKeysCreated         ApiKey[]
-  invitationsSent        Invitation[]                @relation("InvitationSender")
-  mfaDevices             MfaDevice[]
-  recoveryCodes          RecoveryCode[]
-  mfaChallenges          MfaChallenge[]
-  webauthnChallenges     WebauthnChallenge[]
-  checkoutSessions       CheckoutSession[]
-  files                  FileMetadata[]
+  id                       String                      @id @default(uuid()) @db.Uuid
+  email                    String                      @unique
+  normalizedEmail          String                      @unique @map("normalized_email")
+  name                     String
+  avatarUrl                String?                     @map("avatar_url")
+  passwordHash             String?                     @map("password_hash")
+  emailVerified            Boolean                     @default(false) @map("email_verified")
+  emailVerifiedAt          DateTime?                   @map("email_verified_at")
+  verificationToken        String?                     @unique @map("verification_token")
+  verificationExpiry       DateTime?                   @map("verification_expiry")
+  passwordResetToken       String?                     @unique @map("password_reset_token")
+  passwordResetExpiry      DateTime?                   @map("password_reset_expiry")
+  lastLoginAt              DateTime?                   @map("last_login_at")
+  failedLoginAttempts      Int                         @default(0) @map("failed_login_attempts")
+  lockedUntil              DateTime?                   @map("locked_until")
+  status                   UserStatus                  @default(PENDING_VERIFICATION)
+  isPlatformAdmin          Boolean                     @default(false) @map("is_platform_admin")
+  deletedAt                DateTime?                   @map("deleted_at")
+  createdAt                DateTime                    @default(now()) @map("created_at")
+  updatedAt                DateTime                    @updatedAt @map("updated_at")
+  profileVersion           Int                         @default(1) @map("profile_version")
+  timezone                 String?                     @db.VarChar(64)
+  locale                   String?                     @db.VarChar(16)
+  bio                      String?                     @db.VarChar(500)
+  phoneNumber              String?                     @map("phone_number") @db.VarChar(32)
+  notificationPreference   UserNotificationPreference?
+  memberships              Membership[]
+  sessions                 Session[]
+  refreshTokens            RefreshToken[]
+  passwordHistory          PasswordHistory[]
+  oauthAccounts            OAuthAccount[]
+  apiKeysCreated           ApiKey[]
+  invitationsSent          Invitation[]                @relation("InvitationSender")
+  mfaDevices               MfaDevice[]
+  recoveryCodes            RecoveryCode[]
+  mfaChallenges            MfaChallenge[]
+  webauthnChallenges       WebauthnChallenge[]
+  checkoutSessions         CheckoutSession[]
+  files                    FileMetadata[]
+  ipAllowlistCreated       IpAllowlistEntry[]          @relation("IpAllowlistCreator")
+  dsarRequests             DsarRequest[]
+  platformAdminAuditEvents PlatformAdminAuditEvent[]
 
   @@index([status])
   @@index([verificationExpiry])
   @@index([passwordResetExpiry])
   @@index([deletedAt])
-  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "organizations_name_trgm_idx")
   @@map("users")
 }
 
@@ -297,10 +325,15 @@ model Organization {
   files                FileMetadata[]
   webhookEndpoints     WebhookEndpoint[]
   webhookDeliveries    WebhookDelivery[]
+  ipAllowlistEntries   IpAllowlistEntry[]
+  ipBlocklistEntries   IpBlocklistEntry[]
+  dsarRequests         DsarRequest[]
+  onboardingState      OnboardingState?
 
   @@index([status])
   @@index([plan])
   @@index([deletedAt])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "organizations_name_trgm_idx")
   @@map("organizations")
 }
 
@@ -418,6 +451,101 @@ model WebhookDeliveryAttempt {
   @@unique([deliveryId, attemptNumber])
   @@index([deliveryId, attemptedAt], map: "webhook_delivery_attempts_delivery_attempted_idx")
   @@map("webhook_delivery_attempts")
+}
+
+model IpAllowlistEntry {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  cidr           String       @db.VarChar(64)
+  label          String?      @db.VarChar(100)
+  createdBy      String       @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+  expiresAt      DateTime?    @map("expires_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creator        User         @relation("IpAllowlistCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, cidr])
+  @@index([organizationId, expiresAt])
+  @@map("ip_allowlist_entries")
+}
+
+model IpBlocklistEntry {
+  id             String           @id @default(uuid()) @db.Uuid
+  cidr           String           @db.VarChar(64)
+  scope          IpBlocklistScope
+  organizationId String?          @map("organization_id") @db.Uuid
+  reason         String           @db.VarChar(255)
+  source         String           @db.VarChar(32)
+  severity       String           @db.VarChar(16)
+  blockedAt      DateTime         @default(now()) @map("blocked_at")
+  expiresAt      DateTime?        @map("expires_at")
+  blockedBy      String?          @map("blocked_by") @db.Uuid
+  unblockedAt    DateTime?        @map("unblocked_at")
+  unblockedBy    String?          @map("unblocked_by") @db.Uuid
+  organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([cidr, scope, organizationId])
+  @@index([scope, expiresAt, unblockedAt])
+  @@index([organizationId, expiresAt, unblockedAt])
+  @@map("ip_blocklist_entries")
+}
+
+model DsarRequest {
+  id                  String            @id @default(uuid()) @db.Uuid
+  userId              String            @map("user_id") @db.Uuid
+  organizationId      String            @map("organization_id") @db.Uuid
+  type                DsarRequestType
+  status              DsarRequestStatus @default(SUBMITTED)
+  description         String            @db.VarChar(2000)
+  identityVerifiedAt  DateTime?         @map("identity_verified_at")
+  acknowledgedAt      DateTime?         @map("acknowledged_at")
+  processingStartedAt DateTime?         @map("processing_started_at")
+  extendedAt          DateTime?         @map("extended_at")
+  extensionReason     String?           @map("extension_reason") @db.VarChar(1000)
+  fulfilledAt         DateTime?         @map("fulfilled_at")
+  rejectedAt          DateTime?         @map("rejected_at")
+  rejectionReason     String?           @map("rejection_reason") @db.VarChar(1000)
+  resultExpiresAt     DateTime?         @map("result_expires_at")
+  assignedTo          String?           @map("assigned_to") @db.Uuid
+  internalNotes       String?           @map("internal_notes") @db.VarChar(4000)
+  dueAt               DateTime          @map("due_at")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  user                User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  organization        Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status, dueAt])
+  @@index([userId, createdAt])
+  @@map("dsar_requests")
+}
+
+model PlatformAdminAuditEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  targetType  String   @map("target_type") @db.VarChar(100)
+  targetId    String?  @map("target_id") @db.VarChar(100)
+  metadata    Json     @default("{}") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at")
+  actor       User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@map("platform_admin_audit_events")
+}
+
+model OnboardingState {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @unique @map("organization_id") @db.Uuid
+  completedSteps String[]     @default([]) @map("completed_steps")
+  skippedAt      DateTime?    @map("skipped_at")
+  completedAt    DateTime?    @map("completed_at")
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("onboarding_states")
 }
 
 /// Internal catalog source of truth. OrganizationPlan remains the selected

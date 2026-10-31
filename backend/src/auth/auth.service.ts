@@ -17,6 +17,7 @@ import { loadEnvironment } from "../config/environment";
 import { PasswordService } from "./password.service";
 import { TokenService, type AccessTokenPayload } from "./token.service";
 import { generateOrgSlug } from "./org-slug.util";
+import { IpSecurityService } from "../ip-security/ip-security.service";
 
 const LOGIN_LOCKOUT_THRESHOLD = 5;
 const LOGIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000;
@@ -85,6 +86,7 @@ export class AuthService {
     private readonly passwordService: PasswordService,
     private readonly sessionService: SessionService,
     private readonly metrics: AuthMetricsService,
+    @Optional() private readonly ipSecurity?: IpSecurityService,
     @Optional() private readonly email?: EmailDeliveryService,
     @Optional() private readonly outbox?: OutboxService,
   ) {}
@@ -224,6 +226,10 @@ export class AuthService {
       rememberMe?: boolean;
     },
   ): Promise<LoginOutcome> {
+    await this.ipSecurity?.assertOrganizationIpAllowed(
+      membership.organizationId,
+      meta.ipAddress,
+    );
     const mfaDevices = await this.prisma.mfaDevice.findMany({
       where: { userId: user.id, verified: true },
       select: { type: true },
@@ -452,9 +458,7 @@ export class AuthService {
         data: {
           name: `${name}'s Organization`,
           slug: generateOrgSlug(name),
-          status: loadEnvironment().JOBS_ENABLED
-            ? "PENDING_SETUP"
-            : "ACTIVE",
+          status: loadEnvironment().JOBS_ENABLED ? "PENDING_SETUP" : "ACTIVE",
           plan: "FREE",
         },
       });

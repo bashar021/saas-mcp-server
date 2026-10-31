@@ -15,6 +15,7 @@ import type {
   UpdateOrganizationSettingsDto,
   UpdateProfileDto,
 } from "./settings.dto";
+import { ipMatchesCidr } from "../ip-security/ip-range";
 
 const PROFILE_LOCALES = new Set([
   "en-US",
@@ -302,6 +303,7 @@ export class SettingsService {
   async updateOrganizationSecuritySettings(
     actorId: string,
     dto: UpdateOrganizationSecuritySettingsDto,
+    currentIp: string,
   ) {
     const { organizationId } = requireTenantContext();
     return withTenantTransaction(this.prisma, async (tx) => {
@@ -314,6 +316,29 @@ export class SettingsService {
         throw new ConflictException(
           "Organization settings changed; reload and retry",
         );
+      if (dto.ipAllowlistEnabled === true) {
+        const activeAllowlistEntries = await tx.ipAllowlistEntry.findMany({
+          where: {
+            organizationId,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+          select: { cidr: true },
+        });
+        if (activeAllowlistEntries.length === 0) {
+          throw new BadRequestException(
+            "Add at least one active IP allowlist entry before enabling enforcement",
+          );
+        }
+        if (
+          !activeAllowlistEntries.some((entry) =>
+            ipMatchesCidr(currentIp, entry.cidr),
+          )
+        ) {
+          throw new BadRequestException(
+            "Add the IP address used by this request before enabling enforcement",
+          );
+        }
+      }
       const settings = org.settings as Record<string, unknown>;
       const current =
         settings.security && typeof settings.security === "object"

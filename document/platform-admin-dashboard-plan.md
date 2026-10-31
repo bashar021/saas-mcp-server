@@ -13,8 +13,8 @@
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
-> **Last updated**: 2026-10-26
+> **Status**: Partially implemented in backend; completion gates remain — see implementation-status.md
+> **Last updated**: 2026-10-31
 > **Scope**: The internal-only dashboard used by the platform team to operate the MCP SaaS. Covers tenant management (list/search/inspect/suspend/reactivate/delete orgs), user management (search/inspect/impersonate), billing operations (revenue metrics, enterprise subscriptions, plan changes), security operations (global IP blocklist, cross-tenant audit log, suspicious activity), webhook operations (delivery stats, auto-disabled endpoints, dead letter queue), feature flag & quota overrides, system health overview, and the tenant impersonation system for debugging customer issues. This is an INTERNAL tool — customers never see it.  
 > **NOT to be confused with**: Organization-level settings (the `/settings` pages visible to tenant admins). This is the GOD-MODE dashboard for platform operators — the Stripe Dashboard equivalent for our SaaS.  
 > **Depends on**: RBAC, AUDIT, SEARCH; authoritative gates are listed above and in [modules.md](modules.md).

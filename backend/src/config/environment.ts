@@ -50,6 +50,7 @@ const environmentSchema = z
       .enum(["development", "test", "production"])
       .default("development"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4100),
+    ALLOWED_HOSTS: z.string().default("localhost,127.0.0.1,::1"),
     DATABASE_URL: z.string().url(),
     REDIS_URL: optionalUrl(),
     JOBS_ENABLED: z
@@ -104,6 +105,10 @@ const environmentSchema = z
         .string()
         .regex(/^[0-9a-f]{64}$/i)
         .optional(),
+    ),
+    SECURITY_CONTACT_EMAIL: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().email().optional(),
     ),
     // DB plan section 8 (Read Replica Routing): optional connection string for
     // ReadReplicaPrismaService. Unset in every environment without a replica —
@@ -364,6 +369,21 @@ const environmentSchema = z
         code: "custom",
         path: ["CORS_ORIGINS"],
         message: "at least one explicit origin is required in production",
+      });
+    }
+    const productionHosts = environment.ALLOWED_HOSTS.split(",")
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean);
+    if (
+      environment.NODE_ENV === "production" &&
+      productionHosts.every((host) =>
+        ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host),
+      )
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["ALLOWED_HOSTS"],
+        message: "an explicit host allowlist is required in production",
       });
     }
     if (environment.JOBS_ENABLED && !environment.REDIS_URL) {

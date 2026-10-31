@@ -100,6 +100,18 @@ Local assets are stored in the private `mcp_assets` Compose volume. Uploads are 
 
 Search currently covers tools, backend services, and permitted audit events with bounded offset pagination and validated sort fields; broader shared filters, cursor APIs, typeahead, and additional domain indexes remain planned.
 
+## Stage 8 backend APIs
+
+Stage 8 adds tenant IP policy management at `/api/v1/organization/security/ip-allowlist` and `/api/v1/organization/security/ip-blocklist`; privacy request submission and self-service status at `/api/v1/privacy/requests`; organization onboarding state at `/api/v1/onboarding`; and restricted operator APIs under `/api/v1/platform`. The platform routes require an active account explicitly provisioned with `is_platform_admin=true`, a non-API-key session, and an MFA-verified session. Provision platform access out of band through an approved database administration process; there is no public privilege-grant endpoint. Every operator action is recorded in the platform audit table, and tenant detail/privacy actions also write the tenant audit trail.
+
+Configure `ALLOWED_HOSTS` as a comma-separated list of exact hostnames for the deployed API (no scheme or port), and set `TRUST_PROXY_HOPS` only to the known proxy depth so client IP checks use Express's trusted proxy handling. Tenant allowlists are enforced on authenticated requests and at session establishment. Permanent/global blocklist administration, Redis-backed IP intelligence, login anomaly detection, and lockout recovery operations still require the operational controls listed in `document/implementation-status.md`. Set `SECURITY_CONTACT_EMAIL` to publish `/.well-known/security.txt`.
+
+Privacy requests create auditable, tenant-scoped workflow records with a 30-day target due date. Platform operators must explicitly attest identity verification before moving a request into processing. The workflow does not itself export or erase data: do not mark a request fulfilled until the applicable manual or separately approved data operation is complete and recorded in resolution notes. Legal holds, retention periods, processing records, jurisdiction-specific deadlines, consent, automated exports/deletion and breach notification need policy decisions and additional owning services; this API is not a claim of regulatory compliance.
+
+Onboarding progress is organization-scoped, ordered, versioned, and checks the existing organization, membership, tool, and backend records before completion. Its plan step verifies that the organization is active; it does not create a subscription or replace billing authorization. The platform API is backend-only and intentionally has no UI.
+
+For incident triage and change evidence, use [the security incident runbook](document/security-incident-runbook.md). Stage 8 is still tracked as **In progress** until the incomplete dependency chunks, live migration/runtime checks, secret-store and deployment setup, and legal/retention decisions are resolved.
+
 ## Backend commands
 
 For local development outside the container, run from `backend/`:

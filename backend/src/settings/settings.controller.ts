@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Patch, Req, UseGuards } from "@nestjs/common";
+import type { Request } from "express";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
@@ -74,7 +75,12 @@ export class SettingsController {
   updateOrganizationSecuritySettings(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpdateOrganizationSecuritySettingsDto,
+    @Req() request: Request,
   ) {
-    return this.settings.updateOrganizationSecuritySettings(user.userId, dto);
+    return this.settings.updateOrganizationSecuritySettings(
+      user.userId,
+      dto,
+      request.ip ?? request.socket.remoteAddress ?? "",
+    );
   }
 }

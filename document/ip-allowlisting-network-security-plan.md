@@ -13,8 +13,8 @@
 This amendment and the [execution contract](plan-execution-contract.md) supersede conflicting examples, prerequisites, estimates and current-state claims below. The remaining sections describe the proposed target, not deployed capabilities. Packages, model counts and queue counts are proposals until verified against the lockfile/schema.
 
 
-> **Status**: Plan — not yet implemented  
-> **Last updated**: 2026-10-26
+> **Status**: Partially implemented in backend; completion gates remain — see implementation-status.md
+> **Last updated**: 2026-10-31
 > **Scope**: Per-tenant IP allowlist enforcement (CIDR range support), IP blocklist (global ban list), GeoIP enrichment service, suspicious login detection (new country, impossible travel, device anomaly), automated threat response (temporary block, forced re-auth), IP reputation scoring, network security dashboard (frontend), platform admin IP management, and the guards/middleware that enforce it all  
 > **Depends on**: AUTH, TENANT, RBAC, REDIS, AUDIT; authoritative gates are listed above and in [modules.md](modules.md).
 > **Verified baseline**: See [current repository baseline](plan-execution-contract.md#current-repository-baseline). Dependencies described in the target sections below are proposed, except for the explicitly listed existing MCP modules.

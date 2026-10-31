@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
 import { AuthModule } from "./auth/auth.module";
 import { GatewayModule } from "./common/gateway.module";
 import { HealthModule } from "./health/health.module";
@@ -23,6 +24,12 @@ import { SettingsModule } from "./settings/settings.module";
 import { SearchModule } from "./search/search.module";
 import { WebhookModule } from "./webhooks/webhook.module";
 import { StorageModule } from "./storage/storage.module";
+import { IpSecurityModule } from "./ip-security/ip-security.module";
+import { IpSecurityGuard } from "./ip-security/ip-security.guard";
+import { ComplianceModule } from "./compliance/compliance.module";
+import { OnboardingModule } from "./onboarding/onboarding.module";
+import { PlatformAdminModule } from "./platform-admin/platform-admin.module";
+import { SecurityModule } from "./security/security.module";
 
 @Module({
   imports: [
@@ -50,6 +57,12 @@ import { StorageModule } from "./storage/storage.module";
     SearchModule,
     WebhookModule,
     StorageModule,
+    IpSecurityModule,
+    ComplianceModule,
+    OnboardingModule,
+    PlatformAdminModule,
+    SecurityModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: IpSecurityGuard }],
 })
 export class AppModule {}
