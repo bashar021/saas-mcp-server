@@ -50,6 +50,7 @@ services:
       SESSION_RETENTION_DAYS: ${SESSION_RETENTION_DAYS:-30}
       JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
       JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_KEY_RING_JSON: ${JWT_KEY_RING_JSON:-}
       JWT_JWKS_URI: ${JWT_JWKS_URI:-}
       # postgresql-17-standardization-plan.md section 9: optional per-deployment
       # overrides for the RAM-dependent tuning values. Unset = the entrypoint's

@@ -902,3 +902,7 @@ Each phase has an independent rollback:
 ---
 
 > **Next Steps**: Review this plan, finalize scope decisions, then proceed with P0 implementation.
+
+### Backend implementation note — organization authorization/audit (2026-10-31)
+
+Organization manager and owner gates delegate role decisions to the shared RBAC permission table (`membership:invite` and `organization:delete`). Manager/owner denials are persisted as `AUTHORIZATION` audit events in a separate tenant-scoped transaction so they survive rollback of the rejected operation. Invitation creation, membership role changes, and member removal write audit records in the same transaction as their mutation; role records include old/new roles. Access-key CRUD and other modules still need shared audit integration and authorization-denial coverage before the cross-module Stage 1/Stage 3 audit chunks can be marked complete.

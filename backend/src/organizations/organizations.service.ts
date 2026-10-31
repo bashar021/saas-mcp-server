@@ -15,7 +15,7 @@ import {
 import type { CreateApiKeyDto } from "../auth/api-key/dto/create-api-key.dto";
 import { generateOrgSlug } from "../auth/org-slug.util";
 import type { AuthenticatedUser } from "../auth/interfaces/authenticated-user.interface";
-import { isPermission, rolePermissions } from "../rbac/permissions";
+import { hasRolePermission, isPermission, rolePermissions } from "../rbac/permissions";
 import { EmailDeliveryService } from "../email/email-delivery.service";
 import { OutboxService } from "../jobs/outbox.service";
 import { loadEnvironment } from "../config/environment";
@@ -349,6 +349,13 @@ export class OrganizationsService {
           createdAt: true,
         },
       });
+      await this.writeOrganizationAudit(tx, organizationId, actor.userId, {
+        eventType: "membership.invited",
+        category: "MEMBERSHIP",
+        resourceType: "invitation",
+        resourceId: created.id,
+        metadata: { newRole: requestedRole },
+      });
       const organization = await tx.organization.findUniqueOrThrow({
         where: { id: organizationId },
         select: { name: true },
@@ -459,6 +466,13 @@ export class OrganizationsService {
               joinedAt: now,
             },
           });
+      await this.writeOrganizationAudit(tx, invitation.organizationId, user.userId, {
+        eventType: "membership.invitation_accepted",
+        category: "MEMBERSHIP",
+        resourceType: "membership",
+        resourceId: membership.id,
+        metadata: { newRole: invitation.role },
+      });
       return {
         organization: {
           id: invitation.organization.id,
@@ -506,7 +520,7 @@ export class OrganizationsService {
         throw new ForbiddenException("Administrators cannot change an owner");
       if (target.role === "OWNER" && role !== "OWNER")
         await this.requireAnotherOwner(tx, organizationId, targetUserId);
-      return tx.membership.update({
+      const updated = await tx.membership.update({
         where: { id: target.id },
         data: { role },
         select: {
@@ -517,6 +531,16 @@ export class OrganizationsService {
           joinedAt: true,
         },
       });
+      if (target.role !== role) {
+        await this.writeOrganizationAudit(tx, organizationId, actor.userId, {
+          eventType: "membership.role_changed",
+          category: "MEMBERSHIP",
+          resourceType: "membership",
+          resourceId: target.id,
+          metadata: { oldRole: target.role, newRole: role },
+        });
+      }
+      return updated;
     });
   }
 
@@ -550,6 +574,13 @@ export class OrganizationsService {
       await tx.membership.update({
         where: { id: target.id },
         data: { status: "REMOVED" },
+      });
+      await this.writeOrganizationAudit(tx, organizationId, actor.userId, {
+        eventType: "membership.removed",
+        category: "MEMBERSHIP",
+        resourceType: "membership",
+        resourceId: target.id,
+        metadata: { oldRole: target.role },
       });
       const now = new Date();
       const sessions = await tx.session.findMany({
@@ -608,7 +639,7 @@ export class OrganizationsService {
           (client) => client.apiKey.count({ where: { organizationId, revokedAt: null } }),
         );
       }
-      return this.apiKeys.create(
+      const created = await this.apiKeys.create(
         organizationId,
         user.userId,
         input.name,
@@ -616,6 +647,13 @@ export class OrganizationsService {
         input.expiresAt,
         tx,
       );
+      await this.writeOrganizationAudit(tx, organizationId, user.userId, {
+        eventType: "api_key.created",
+        category: "API_KEY",
+        resourceType: "api_key",
+        resourceId: created.id,
+      });
+      return created;
     });
   }
 
@@ -631,7 +669,14 @@ export class OrganizationsService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireManager(user, organizationId, tx);
-      return this.apiKeys.update(organizationId, keyId, changes, tx);
+      const updated = await this.apiKeys.update(organizationId, keyId, changes, tx);
+      await this.writeOrganizationAudit(tx, organizationId, user.userId, {
+        eventType: "api_key.updated",
+        category: "API_KEY",
+        resourceType: "api_key",
+        resourceId: keyId,
+      });
+      return updated;
     });
   }
 
@@ -665,7 +710,14 @@ export class OrganizationsService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireManager(user, organizationId, tx);
-      return this.apiKeys.revoke(organizationId, keyId, tx);
+      const revoked = await this.apiKeys.revoke(organizationId, keyId, tx);
+      await this.writeOrganizationAudit(tx, organizationId, user.userId, {
+        eventType: "api_key.revoked",
+        category: "API_KEY",
+        resourceType: "api_key",
+        resourceId: keyId,
+      });
+      return revoked;
     });
   }
 
@@ -699,8 +751,10 @@ export class OrganizationsService {
       organizationId,
       client,
     );
-    if (membership.role !== "OWNER" && membership.role !== "ADMIN")
+    if (!hasRolePermission(membership.role, "membership:invite")) {
+      await this.recordAuthorizationDenial(user.userId, organizationId, "membership:invite");
       throw new ForbiddenException("Organization administrator role required");
+    }
     return membership;
   }
 
@@ -714,8 +768,10 @@ export class OrganizationsService {
       organizationId,
       client,
     );
-    if (membership.role !== "OWNER")
+    if (!hasRolePermission(membership.role, "organization:delete")) {
+      await this.recordAuthorizationDenial(user.userId, organizationId, "organization:delete");
       throw new ForbiddenException("Organization owner role required");
+    }
   }
 
   private async requireAnotherOwner(
@@ -742,6 +798,53 @@ export class OrganizationsService {
     organizationId: string,
   ): Promise<void> {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
+  }
+
+  private async recordAuthorizationDenial(actorId: string, organizationId: string, permission: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
+      await tx.auditEvent.create({
+        data: {
+          organizationId,
+          actorId,
+          actorType: "user",
+          eventType: "authorization.denied",
+          category: "AUTHORIZATION",
+          severity: "MEDIUM",
+          outcome: "DENIED",
+          resourceType: "organization",
+          resourceId: organizationId,
+          metadata: { permission, decision: "deny" },
+        },
+      });
+    });
+  }
+
+  private async writeOrganizationAudit(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    actorId: string,
+    event: {
+      eventType: string;
+      category: "MEMBERSHIP" | "ORGANIZATION" | "API_KEY";
+      resourceType: string;
+      resourceId: string;
+      metadata?: Record<string, string>;
+    },
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
+    await tx.auditEvent.create({
+      data: {
+        organizationId,
+        actorId,
+        actorType: "user",
+        eventType: event.eventType,
+        category: event.category,
+        resourceType: event.resourceType,
+        resourceId: event.resourceId,
+        metadata: event.metadata ?? {},
+      },
+    });
   }
 
   private normalizeEmail(email: string): string {

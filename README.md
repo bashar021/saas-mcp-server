@@ -59,6 +59,8 @@ Set these variables in the ignored `backend/.env` file. The example file contain
 
 Use unique URL-safe passwords for the three password variables. Do not put real secrets in this README, commit `.env`, or reuse production credentials locally. The local stack does not require Stripe or SMTP credentials because billing and email are disabled by default. If you enable billing, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; if you enable email, set `EMAIL_SMTP_URL` and a private 32-byte `EMAIL_PAYLOAD_ENCRYPTION_KEY`. Production signing keys and service credentials must come from the deployment secret store.
 
+For coordinated JWT key rotation, production may use `JWT_KEY_RING_JSON` instead of the legacy `JWT_PRIVATE_KEY_PEM` / `JWT_PUBLIC_KEY_PEM` pair. Store one identical ring version in the deployment secret store for all API replicas. The active entry carries its private and public PEM; previous entries carry public PEM only and remain through the maximum access-token lifetime plus cache/clock tolerance. Verify both `kid` values at `/.well-known/jwks.json` before switching `activeKid`; retain the previous public key until old tokens expire, then remove it. Restore the prior secret version to roll back. Do not generate keys independently inside app replicas. The format and example are in `backend/.env.example`.
+
 Grafana defaults to `admin` / `admin` when `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` are unset; set local values in `backend/.env` if you need Grafana authentication.
 
 ## Backend deployment image

@@ -17,6 +17,10 @@ const SAFE_METADATA_KEYS = new Set([
   "version",
   "count",
   "protocol",
+  "oldRole",
+  "newRole",
+  "permission",
+  "decision",
 ]);
 const MAX_METADATA_BYTES = 4096;
 
