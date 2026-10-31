@@ -5,7 +5,14 @@
 - **B22.9 Complete:** tenant-owned tools, immutable versions, restricted JSON Schema validation, backend association, RLS and migration are implemented. Version allocation and publication lifecycle mutations serialize using a tenant/tool transaction lock, with the database uniqueness constraints as a final invariant.
 - Publication, access policy, execution snapshots and dispatch remain separately tracked under B22.10–B22.12; this chunk does not claim those dependent chunks complete.
 
-**Status:** In progress (2026-10-31). Tenant registry, immutable versions/publications, restricted JSON Schema validation, access policy, privacy snapshot, and dispatch exist; concurrent DB lifecycle proof, complete audit/outbox guarantees, and deployment verification remain open.
+**Status:** B22.9/B22.10 implementation complete (2026-11-01). Tenant registry, immutable versions, serialized publication/rollback, access policy, execution snapshots, dispatch and transactional audit/outbox are implemented. Production deployment verification remains separate.
+
+## B22.10 implementation update — 2026-11-01
+
+- Added `POST /tools/:id/rollback` with `tool:publish` authorization and validated target version and constrained reason code.
+- Rollback serializes on the tenant/tool advisory transaction lock, loads only an immutable version from the same tenant and tool, revalidates schemas/mappings and active backend/privacy policy, replaces the active publication, and writes a new publication snapshot in the same transaction. The request takes a bounded reason code (`incident_response`, `bad_release`, `policy_change`, or `other`) so audit evidence is useful without retaining free-form sensitive text.
+- The transaction writes a high-severity `tool.rolled_back` audit record and allowlisted outbox event. The response contains publication metadata only. Existing unique active-publication constraint remains a second invariant.
+- Rollback to older versions does not mutate or delete version history. No external deployment claim is made.
 **Owner:** TOOL. **Prerequisites:** BACK, TENANT, RBAC, AUDIT. **Consumer:** MCPRT.
 **Scope:** draft, validate, version, publish, disable, and inspect tools that bind a JSON Schema contract to an approved BackendService. MCP protocol behavior belongs to MCPRT.
 

@@ -12,6 +12,7 @@ import { AuditService } from "../audit/audit.service";
 import { requireTenantContext } from "../database/tenant-context.store";
 import type { CreateBackendServiceDto } from "./dto/create-backend-service.dto";
 import { QuotaService } from "../quotas/quota.service";
+import { SafeHttpExecutorService } from "./safe-http-executor.service";
 
 function parseBaseUrl(value: string): URL {
   let url: URL;
@@ -44,6 +45,7 @@ export class BackendServicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly executor: SafeHttpExecutorService,
     @Optional() private readonly quotas?: QuotaService,
   ) {}
 
@@ -157,5 +159,34 @@ export class BackendServicesService {
       });
       return result;
     });
+  }
+
+  async probe(id: string) {
+    const { organizationId, userId } = requireTenantContext();
+    const backend = await withTenantTransaction(this.prisma, (tx) =>
+      tx.backendService.findFirst({
+        where: { id, organizationId },
+        select: { id: true, status: true },
+      }),
+    );
+    if (!backend) throw new NotFoundException("Backend service not found");
+    let outcome = "failure";
+    try {
+      const result = await this.executor.execute(id, "GET", "/");
+      outcome = result.status >= 200 && result.status < 500 ? "success" : "failure";
+      return { reachable: outcome === "success", status: result.status, contentType: result.contentType };
+    } finally {
+      await this.audit.record({
+        actorId: userId,
+        actorType: "user",
+        eventType: "backend.probed",
+        category: "BACKEND",
+        severity: "LOW",
+        resourceType: "BackendService",
+        resourceId: id,
+        outcome: outcome === "success" ? "SUCCESS" : "FAILURE",
+        metadata: { result: outcome },
+      });
+    }
   }
 }

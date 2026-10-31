@@ -33,6 +33,12 @@ export class BackendServicesController {
     return this.services.create(dto);
   }
 
+  @Get(":id/probe")
+  @RequirePermissions("backend:manage")
+  probe(@Param("id", ParseUUIDPipe) id: string) {
+    return this.services.probe(id);
+  }
+
   @Patch(":id/status")
   @RequirePermissions("backend:manage")
   setStatus(

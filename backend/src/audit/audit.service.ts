@@ -111,6 +111,7 @@ export class AuditService {
     const webhookEvents = new Set([
       "tool.created",
       "tool.published",
+      "tool.rolled_back",
       "tool.disabled",
       "tool.version.created",
       "tool.access_policy.updated",

@@ -1,6 +1,6 @@
 # PII — Privacy and Sensitive-Data Protection
 
-**Status:** In progress (2026-10-31). Versioned tenant policy schema and deterministic allowlist/mask/redact/block projection are wired to tool dispatch; automatic PII scanning, approved classification catalog, complete adversarial tests, and database/deployment verification remain open.
+**Status:** B22.7 and B22.8 implementation complete (2026-11-01). The code-owned technical exposure catalog, tenant policy validation and deterministic allowlist/mask/redact/block projection are enforced at tool input/output boundaries with bounded outcome metrics and redacted failure audit. Automatic PII discovery is optional and not part of deterministic policy enforcement; legal/compliance review remains external.
 **Owner:** PII. **Prerequisites:** BACK. **Consumer:** MCPRT. Tenant policy administration depends on TENANT/RBAC; audit integration depends on AUDIT.
 
 **Tenant schema contract:** Tenant policy/rule/allowlist keys, same-tenant parent references, deterministic uniqueness, lifecycle/versioning, indexes and RLS eligibility follow [B20.4](data-isolation-architecture-plan.md#tenant-data-model-contracts--b204-2026-10-31). Classification catalogs are global reference data; tenant overrides remain tenant-owned rows.
@@ -30,3 +30,11 @@ Provide deterministic policy evaluation and data minimization for MCP tool input
 ## Open decisions
 
 Data classifications, retention, lawful basis, residency, external processor use, and regulatory obligations require security/legal approval. Define operational payload/rule limits through workload testing.
+
+## B22.7/B22.8 implementation update — 2026-11-01
+
+- Added a read-only `/privacy/classifications` technical catalog (`PUBLIC`, `INTERNAL`, `PERSONAL`, `SENSITIVE_PERSONAL`, `CREDENTIAL`, `PAYMENT`) with examples tied to current backend model fields. The catalog explicitly does not assert legal or regulatory classification.
+- Privacy policy rules accept only catalog keys at DTO and service boundaries; existing tenant-owned policy/rule/version storage and audit remain the source of enforcement configuration.
+- Input and output policy evaluation increments `mcp_privacy_policy_evaluations_total` with only `direction` and `allowed|blocked` labels. No tenant, path, field value, or payload is recorded.
+- Tool execution continues to bind the published policy version, projects allowlisted paths, and applies configured mask/redact/block actions. Failures emit the existing reason-code-only audit event; no payload is logged.
+- Automatic PII detection and legal/privacy determinations remain out of the technical implementation scope; the filter makes no such claim.

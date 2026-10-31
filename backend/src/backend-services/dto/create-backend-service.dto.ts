@@ -17,6 +17,6 @@ export class CreateBackendServiceDto {
   @IsOptional()
   @IsString()
   @Length(1, 512)
-  @Matches(/^secret:\/\/[A-Za-z0-9._/-]+$/)
+  @Matches(/^secret:\/\/env\/[A-Z][A-Z0-9_]{0,127}$/)
   credentialRef?: string;
 }
