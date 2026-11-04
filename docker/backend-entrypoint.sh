@@ -16,9 +16,7 @@ case "${1:-serve}" in
       echo "DATABASE_MIGRATION_URL and DATABASE_URL must be set" >&2
       exit 64
     fi
-    runtime_database_url="$DATABASE_URL"
-    DATABASE_URL="$DATABASE_MIGRATION_URL" ./node_modules/.bin/prisma migrate deploy
-    export DATABASE_URL="$runtime_database_url"
+    DATABASE_URL="$DATABASE_MIGRATION_URL" ./node_modules/.bin/prisma migrate deploy &
     exec node dist/main.js
     ;;
   serve)
