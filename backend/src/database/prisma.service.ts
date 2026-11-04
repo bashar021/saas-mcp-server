@@ -2,7 +2,6 @@ import {
   Injectable,
   Logger,
   OnModuleDestroy,
-  OnModuleInit,
 } from "@nestjs/common";
 import { Prisma, PrismaClient } from "@prisma/client";
 
@@ -15,7 +14,7 @@ const SLOW_QUERY_THRESHOLD_MS = 100;
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleDestroy
 {
   private readonly logger = new Logger(PrismaService.name);
 
@@ -43,11 +42,6 @@ export class PrismaService
     this.$on("warn" as never, (event: Prisma.LogEvent) => {
       this.logger.warn(`Prisma warning: ${event.message}`);
     });
-  }
-
-  async onModuleInit(): Promise<void> {
-    await this.$connect();
-    this.logger.log("Database connection established.");
   }
 
   async onModuleDestroy(): Promise<void> {
