@@ -9,6 +9,7 @@ const API_BASE = (import.meta.env.VITE_MCP_API_URL || "/api/v1").replace(
   /\/$/,
   "",
 );
+const API_TIMEOUT_MS = 12_000;
 let currentAccessToken: string | null = null;
 let refreshing: Promise<LoginResult | null> | null = null;
 let sessionEvents: {
@@ -26,6 +27,24 @@ export function setSessionEvents(
   sessionEvents = events;
 }
 
+export async function fetchApi(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("The server did not respond within 12 seconds. Please try again.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 function csrfToken(): string | null {
   const value = document.cookie
     .split(";")
@@ -40,9 +59,9 @@ async function requestRefresh(): Promise<LoginResult | null> {
   refreshing = (async () => {
     try {
       // Any safe API request seeds the double-submit CSRF cookie.
-      await fetch(`${API_BASE}/organizations`, { credentials: "include" });
+      await fetchApi(`${API_BASE}/organizations`, { credentials: "include" });
       const token = csrfToken();
-      const response = await fetch(`${API_BASE}/auth/refresh`, {
+      const response = await fetchApi(`${API_BASE}/auth/refresh`, {
         method: "POST",
         credentials: "include",
         headers: token ? { "X-CSRF-Token": token } : {},
@@ -78,7 +97,7 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${currentAccessToken}`);
   }
 
-  let response = await fetch(`${API_BASE}${path}`, {
+  let response = await fetchApi(`${API_BASE}${path}`, {
     ...init,
     headers,
     credentials: "include",
@@ -92,7 +111,7 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
     const refreshed = await requestRefresh();
     if (refreshed) {
       headers.set("Authorization", `Bearer ${refreshed.accessToken}`);
-      response = await fetch(`${API_BASE}${path}`, {
+      response = await fetchApi(`${API_BASE}${path}`, {
         ...init,
         headers,
         credentials: "include",
