@@ -1,7 +1,7 @@
 # Provider-neutral runtime image for staging/production. The existing root
 # Dockerfile remains the local all-in-one PostgreSQL + API development stack.
 FROM node:22-bookworm-slim AS base
-ENV NODE_ENV=production PORT=4100
+ENV NODE_ENV=production PORT=10000
 WORKDIR /opt/mcp-backend
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl tini \
@@ -23,7 +23,7 @@ COPY --from=build --chown=node:node /opt/mcp-backend/prisma ./prisma
 COPY --chown=root:root docker/backend-entrypoint.sh /usr/local/bin/mcp-backend-entrypoint
 RUN chmod 0555 /usr/local/bin/mcp-backend-entrypoint
 USER node
-EXPOSE 4100
+EXPOSE 10000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 \
   CMD node -e "const p=process.env.PORT||4100; fetch('http://127.0.0.1:'+p+'/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["tini", "--", "/usr/local/bin/mcp-backend-entrypoint"]
