@@ -9,7 +9,7 @@ const API_BASE = (import.meta.env.VITE_MCP_API_URL || "/api/v1").replace(
   /\/$/,
   "",
 );
-const API_TIMEOUT_MS = 12_000;
+const API_TIMEOUT_MS = 60_000;
 let currentAccessToken: string | null = null;
 let refreshing: Promise<LoginResult | null> | null = null;
 let sessionEvents: {
@@ -37,7 +37,7 @@ export async function fetchApi(
     return await fetch(input, { ...init, signal: controller.signal });
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error("The server did not respond within 12 seconds. Please try again.");
+      throw new Error("The server did not respond within 60 seconds. Please try again.");
     }
     throw error;
   } finally {
