@@ -5,6 +5,7 @@ ENV NODE_ENV=production PORT=4100
 WORKDIR /opt/mcp-backend
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl tini \
+  && npm install --global npm@11.7.0 \
   && rm -rf /var/lib/apt/lists/*
 
 FROM base AS build
