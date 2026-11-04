@@ -1,10 +1,10 @@
-import { api, apiBaseUrl } from "./httpClient";
+import { api, apiBaseUrl, fetchApi } from "./httpClient";
 import type { LoginResult, MfaChallenge } from "../types/auth";
 
 interface ApiErrorBody { error?: { message?: string }; message?: string | string[] }
 
 export async function loginRequest(email: string, password: string, rememberMe: boolean): Promise<LoginResult | MfaChallenge> {
-  const response = await fetch(`${apiBaseUrl()}/auth/login`, {
+  const response = await fetchApi(`${apiBaseUrl()}/auth/login`, {
     method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password, rememberMe }),
   });
