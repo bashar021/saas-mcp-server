@@ -2,7 +2,6 @@ import {
   Injectable,
   Logger,
   OnModuleDestroy,
-  OnModuleInit,
 } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { Environment, loadEnvironment } from "../config/environment";
@@ -36,7 +35,7 @@ export function resolveReplicaDatasource(environment: Environment): {
 @Injectable()
 export class ReadReplicaPrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleDestroy
 {
   private readonly logger = new Logger(ReadReplicaPrismaService.name);
 
@@ -49,10 +48,6 @@ export class ReadReplicaPrismaService
         "DATABASE_REPLICA_URL is not set — ReadReplicaPrismaService is using the primary connection.",
       );
     }
-  }
-
-  async onModuleInit(): Promise<void> {
-    await this.$connect();
   }
 
   async onModuleDestroy(): Promise<void> {
