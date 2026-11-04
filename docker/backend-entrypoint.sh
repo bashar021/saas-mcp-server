@@ -12,11 +12,6 @@ case "${1:-serve}" in
     ./node_modules/.bin/prisma db execute --schema prisma/schema.prisma --file prisma/post-migrate-grants.sql
     ;;
   serve-migrate)
-    if [ -z "${DATABASE_MIGRATION_URL:-}" ] || [ -z "${DATABASE_URL:-}" ]; then
-      echo "DATABASE_MIGRATION_URL and DATABASE_URL must be set" >&2
-      exit 64
-    fi
-    DATABASE_URL="$DATABASE_MIGRATION_URL" ./node_modules/.bin/prisma migrate deploy &
     exec node dist/main.js
     ;;
   serve)
