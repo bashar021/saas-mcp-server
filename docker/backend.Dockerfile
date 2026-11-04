@@ -25,6 +25,6 @@ RUN chmod 0555 /usr/local/bin/mcp-backend-entrypoint
 USER node
 EXPOSE 4100
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 \
-  CMD node -e "fetch('http://127.0.0.1:4100/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "const p=process.env.PORT||4100; fetch('http://127.0.0.1:'+p+'/health/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["tini", "--", "/usr/local/bin/mcp-backend-entrypoint"]
 CMD ["serve"]
