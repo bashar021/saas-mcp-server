@@ -1,6 +1,10 @@
 import type { MembershipRole } from "@prisma/client";
 
-const VALID_ROLES: MembershipRole[] = ["OWNER", "ADMIN", "MEMBER", "VIEWER"];
+const VALID_ROLES: Exclude<MembershipRole, "OWNER">[] = [
+  "ADMIN",
+  "MEMBER",
+  "VIEWER",
+];
 
 /** Minimal shape this function reads from samlify's `FlowResult.extract` —
  * defined locally since samlify's package root does not re-export the
@@ -63,7 +67,7 @@ export function mapSamlAssertionToIdentity(
     .map((group) => groupRoleMapping[group])
     .find(
       (role): role is string =>
-        Boolean(role) && VALID_ROLES.includes(role as MembershipRole),
+        Boolean(role) && VALID_ROLES.includes(role as Exclude<MembershipRole, "OWNER">),
     );
   const role = (mappedRole as MembershipRole | undefined) ?? "MEMBER";
 

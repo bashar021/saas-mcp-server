@@ -9,7 +9,6 @@ import {
 } from "@nestjs/common";
 import type {
   MembershipRole,
-  OrganizationPlan,
   Prisma,
   Session,
 } from "@prisma/client";
@@ -17,13 +16,6 @@ import { loadEnvironment } from "../config/environment";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../database/prisma.service";
 import { AuthMetricsService } from "../auth/auth-metrics.service";
-
-const PLAN_SESSION_LIMITS: Record<OrganizationPlan, number> = {
-  FREE: 3,
-  STARTER: 5,
-  PROFESSIONAL: 10,
-  ENTERPRISE: 25,
-};
 
 export interface SessionPrincipal {
   userId: string;
@@ -486,12 +478,9 @@ export class SessionService {
   ): Promise<void> {
     // Serialize concurrent logins for the same user+organization. Without this
     // lock two requests can both count N-1 sessions and both create, exceeding
-    // the plan limit even though each transaction looked correct in isolation.
+    // the installation's configured per-user session limit.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${userId}:${organizationId}`}, 0))`;
-    const organization = await tx.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-    });
-    const max = PLAN_SESSION_LIMITS[organization.plan];
+    const max = loadEnvironment().SESSION_MAX_ACTIVE_PER_USER;
     const active = await tx.session.findMany({
       where: {
         userId,

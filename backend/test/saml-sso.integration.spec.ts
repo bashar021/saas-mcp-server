@@ -1,5 +1,6 @@
 import * as samlify from "samlify";
 import selfsigned from "selfsigned";
+import { createHash, randomBytes } from "node:crypto";
 import { PrismaService } from "../src/database/prisma.service";
 import { AccountLinkingService } from "../src/auth/account-linking.service";
 import { AuthMetricsService } from "../src/auth/auth-metrics.service";
@@ -10,7 +11,7 @@ import { TokenService } from "../src/auth/token.service";
 import { JwtVerificationService } from "../src/auth/jwt-verification.service";
 import { SessionService } from "../src/session/session.service";
 
-const SP_ENTITY_ID = "mcp-saas-sp-test";
+const SP_ENTITY_ID = "company-mcp-sp-test";
 const IDP_ENTITY_ID = "https://mock-idp.example.com";
 
 /**
@@ -27,6 +28,8 @@ describe("SAML SSO against a real self-signed IdP", () => {
   let prisma: PrismaService;
   let ssoService: SsoService;
   let organizationId: string;
+  let adminUserId: string;
+  let samlEmail: string;
   let idp: ReturnType<typeof samlify.IdentityProvider>;
   let certPem: string;
 
@@ -45,6 +48,21 @@ describe("SAML SSO against a real self-signed IdP", () => {
       data: { name: "SAML Test Org", slug: `saml-test-${Date.now()}` },
     });
     organizationId = organization.id;
+    samlEmail = `saml-user-${Date.now()}@example.com`;
+    const adminEmail = `saml-admin-${Date.now()}@example.com`;
+    const admin = await prisma.user.create({
+      data: {
+        email: adminEmail,
+        normalizedEmail: adminEmail.toLowerCase(),
+        name: "SAML Test Admin",
+        status: "ACTIVE",
+        emailVerified: true,
+      },
+    });
+    adminUserId = admin.id;
+    await prisma.membership.create({
+      data: { userId: adminUserId, organizationId, role: "OWNER", status: "ACTIVE", joinedAt: new Date() },
+    });
 
     const metricsService = new MetricsService();
     metricsService.onModuleInit();
@@ -136,7 +154,7 @@ describe("SAML SSO against a real self-signed IdP", () => {
     expect(redirectUrl).toContain("SAMLRequest=");
   });
 
-  it("validates a real signed assertion and JIT-provisions the user", async () => {
+  it("validates a real signed assertion and joins an invited user", async () => {
     const organization = await prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
     });
@@ -146,8 +164,19 @@ describe("SAML SSO against a real self-signed IdP", () => {
       sp,
       { extract: {} },
       "post",
-      { email: "saml-user@example.com" },
+      { email: samlEmail },
     )) as { context: string };
+    await prisma.invitation.create({
+      data: {
+        email: samlEmail,
+        normalizedEmail: samlEmail.toLowerCase(),
+        organizationId,
+        role: "MEMBER",
+        invitedByUserId: adminUserId,
+        tokenHash: createHash("sha256").update(randomBytes(32)).digest("hex"),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
 
     const outcome = await ssoService.handleAcs(
       organization.slug,
@@ -157,7 +186,7 @@ describe("SAML SSO against a real self-signed IdP", () => {
 
     expect(outcome.kind).toBe("success");
     if (outcome.kind !== "success") throw new Error("expected success");
-    expect(outcome.loginResult.user.email).toBe("saml-user@example.com");
+    expect(outcome.loginResult.user.email).toBe(samlEmail);
     // No group->role mapping is configured for this test (see
     // saml-assertion-mapper.spec.ts for that logic) — JIT provisioning
     // defaults to MEMBER.
@@ -166,7 +195,7 @@ describe("SAML SSO against a real self-signed IdP", () => {
     const membership = await prisma.membership.findFirstOrThrow({
       where: {
         organizationId,
-        user: { email: "saml-user@example.com" },
+        user: { email: samlEmail },
       },
     });
     expect(membership.role).toBe("MEMBER");

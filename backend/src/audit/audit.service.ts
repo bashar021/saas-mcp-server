@@ -127,9 +127,6 @@ export class AuditService {
       "organization.deactivated",
       "organization.reactivated",
       "organization.suspended",
-      "billing.subscription.active",
-      "billing.subscription.past_due",
-      "billing.subscription.canceled",
     ]);
     if (webhookEvents.has(input.eventType)) {
       await tx.outboxEvent.create({

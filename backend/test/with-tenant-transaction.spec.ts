@@ -10,7 +10,6 @@ describe("withTenantTransaction", () => {
   const context = (organizationId: string) => ({
     organizationId,
     orgSlug: "test-org",
-    orgPlan: "FREE" as const,
     orgStatus: "ACTIVE" as const,
     userId: "test-user",
     role: "MEMBER" as const,

@@ -57,33 +57,11 @@ const environmentSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
+    SESSION_MAX_ACTIVE_PER_USER: z.coerce.number().int().min(1).max(100).default(10),
     EMAIL_ENABLED: z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
-    BILLING_ENABLED: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
-    STRIPE_SECRET_KEY: z.preprocess(
-      (value) => (value === "" ? undefined : value),
-      z
-        .string()
-        .regex(/^sk_(test|live)_[A-Za-z0-9]+$/)
-        .optional(),
-    ),
-    STRIPE_WEBHOOK_SECRET: z.preprocess(
-      (value) => (value === "" ? undefined : value),
-      z
-        .string()
-        .regex(/^whsec_[A-Za-z0-9]+$/)
-        .optional(),
-    ),
-    STRIPE_API_VERSION: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}(\.[a-z]+)?$/)
-      .default("2025-04-30.basil"),
-    BILLING_APP_URL: z.string().url().default("http://localhost:3000"),
     EMAIL_SMTP_URL: optionalSmtpUrl(),
     EMAIL_FROM: z.string().email().default("no-reply@example.invalid"),
     EMAIL_PAYLOAD_ENCRYPTION_KEY: z
@@ -175,7 +153,7 @@ const environmentSchema = z
     // JWT_ISSUER defaults to a loopback URL that works for local development
     // only — production must set a real issuer (enforced below).
     JWT_ISSUER: z.string().url().default("http://localhost:4100/"),
-    JWT_AUDIENCE: z.string().min(1).default("mcp-saas"),
+    JWT_AUDIENCE: z.string().min(1).default("company-mcp"),
     JWT_JWKS_URI: optionalUrl(),
     JWT_PRIVATE_KEY_PEM: optionalPem(),
     JWT_PUBLIC_KEY_PEM: optionalPem(),
@@ -276,7 +254,7 @@ const environmentSchema = z
       .default("https://api.github.com"),
     // section 6: the SP's own entity ID, sent in every AuthnRequest and
     // checked against the Audience restriction in the IdP's assertion.
-    SAML_SP_ENTITY_ID: z.string().min(1).default("mcp-saas-sp"),
+    SAML_SP_ENTITY_ID: z.string().min(1).default("company-mcp-sp"),
   })
   .superRefine((environment, context) => {
     if (
@@ -297,45 +275,6 @@ const environmentSchema = z
         code: "custom",
         path: ["EMAIL_ENABLED"],
         message: "production requires configured durable email delivery",
-      });
-    }
-    if (
-      environment.BILLING_ENABLED &&
-      (!environment.STRIPE_SECRET_KEY || !environment.STRIPE_WEBHOOK_SECRET)
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["STRIPE_SECRET_KEY"],
-        message: "BILLING_ENABLED requires Stripe API and webhook secrets",
-      });
-    }
-    if (environment.BILLING_ENABLED && !environment.JOBS_ENABLED) {
-      context.addIssue({
-        code: "custom",
-        path: ["JOBS_ENABLED"],
-        message: "BILLING_ENABLED requires durable background jobs",
-      });
-    }
-    if (
-      environment.NODE_ENV === "production" &&
-      environment.BILLING_ENABLED &&
-      new URL(environment.BILLING_APP_URL).protocol !== "https:"
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["BILLING_APP_URL"],
-        message: "production billing return URLs require HTTPS",
-      });
-    }
-    if (
-      environment.NODE_ENV === "production" &&
-      environment.BILLING_ENABLED &&
-      !environment.STRIPE_SECRET_KEY?.startsWith("sk_live_")
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["STRIPE_SECRET_KEY"],
-        message: "production billing requires a live Stripe secret key",
       });
     }
     if (environment.NODE_ENV === "production" && environment.JOBS_ENABLED) {

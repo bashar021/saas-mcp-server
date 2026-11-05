@@ -13,7 +13,7 @@ import { RecoveryCodesService } from "./recovery-codes.service";
 import { AuditService } from "../../audit/audit.service";
 
 const TOTP_PERIOD_SECONDS = 30;
-const ISSUER = "MCP SaaS";
+const ISSUER = "Company MCP";
 
 export interface TotpSetup {
   deviceId: string;

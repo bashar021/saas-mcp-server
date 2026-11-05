@@ -19,8 +19,6 @@ import { hasRolePermission, isPermission, rolePermissions } from "../rbac/permis
 import { EmailDeliveryService } from "../email/email-delivery.service";
 import { OutboxService } from "../jobs/outbox.service";
 import { loadEnvironment } from "../config/environment";
-import { QuotaService } from "../quotas/quota.service";
-import { EntitlementService } from "../catalog/entitlement.service";
 import { requireTenantContext } from "../database/tenant-context.store";
 import { withOrganizationTransaction, withTenantTransaction } from "../database/with-tenant-transaction";
 
@@ -33,8 +31,6 @@ export class OrganizationsService {
     private readonly apiKeys: ApiKeyService,
     @Optional() private readonly email?: EmailDeliveryService,
     @Optional() private readonly outbox?: OutboxService,
-    @Optional() private readonly quotas?: QuotaService,
-    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   async create(user: AuthenticatedUser, name: string) {
@@ -46,7 +42,6 @@ export class OrganizationsService {
           status: loadEnvironment().JOBS_ENABLED
             ? "PENDING_SETUP"
             : "ACTIVE",
-          plan: "FREE",
         },
       });
       await tx.membership.create({
@@ -87,7 +82,6 @@ export class OrganizationsService {
             id: true,
             name: true,
             slug: true,
-            plan: true,
             status: true,
             createdAt: true,
           },
@@ -105,7 +99,7 @@ export class OrganizationsService {
       const organization = await tx.organization.findFirst({
         where: { id: organizationId, status: "ACTIVE", deletedAt: null },
         select: {
-          id: true, name: true, slug: true, plan: true, status: true, createdAt: true, updatedAt: true,
+          id: true, name: true, slug: true, status: true, createdAt: true, updatedAt: true,
           _count: { select: { memberships: { where: { status: "ACTIVE" } } } },
         },
       });
@@ -125,7 +119,6 @@ export class OrganizationsService {
           id: true,
           name: true,
           slug: true,
-          plan: true,
           status: true,
           updatedAt: true,
         },
@@ -214,10 +207,8 @@ export class OrganizationsService {
   async exportData(user: AuthenticatedUser, organizationId: string) {
     const membership = await this.requireActiveMembership(user.userId, organizationId);
     if (membership.role !== "OWNER") throw new ForbiddenException("Only the organization owner may export tenant data");
-    if (!this.entitlements) throw new ForbiddenException("Data export is unavailable");
     return withOrganizationTransaction(this.prisma, organizationId, async (tx) => {
-      await this.entitlements!.requireFeature("data_export");
-      const organization = await tx.organization.findFirst({ where: { id: organizationId, status: "ACTIVE", deletedAt: null }, select: { id: true, name: true, slug: true, plan: true, createdAt: true } });
+      const organization = await tx.organization.findFirst({ where: { id: organizationId, status: "ACTIVE", deletedAt: null }, select: { id: true, name: true, slug: true, createdAt: true } });
       if (!organization) throw new NotFoundException("Organization not found");
       const [memberships, backendServices, tools, privacyPolicies, auditEvents] = await Promise.all([
         tx.membership.findMany({ where: { organizationId }, take: 10_001, select: { role: true, status: true, createdAt: true, joinedAt: true, user: { select: { id: true, name: true, email: true, status: true } } } }),
@@ -264,6 +255,7 @@ export class OrganizationsService {
         organizationId,
         tx,
       );
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${organizationId}, true)`;
       if (requestedRole === "OWNER") {
         throw new ForbiddenException(
           "Owner invitations are not supported; transfer ownership explicitly",
@@ -306,30 +298,7 @@ export class OrganizationsService {
         throw new ConflictException(
           "A valid invitation already exists for this email",
         );
-      if (this.quotas) {
-        await this.quotas.assertResourceCapacity(
-          tx,
-          organizationId,
-          "max_members",
-          async (client) => {
-            const [members, pendingInvitations] = await Promise.all([
-              client.membership.count({ where: { organizationId, status: "ACTIVE" } }),
-              client.invitation.count({
-                where: { organizationId, acceptedAt: null, expiresAt: { gt: now } },
-              }),
-            ]);
-            return members + pendingInvitations;
-          },
-        );
-        await this.quotas.assertResourceCapacity(
-          tx,
-          organizationId,
-          "max_invitations_pending",
-          (client) => client.invitation.count({
-            where: { organizationId, acceptedAt: null, expiresAt: { gt: now } },
-          }),
-        );
-      }
+
       const created = await tx.invitation.create({
         data: {
           email: email.trim(),
@@ -357,13 +326,26 @@ export class OrganizationsService {
       });
       const organization = await tx.organization.findUniqueOrThrow({
         where: { id: organizationId },
-        select: { name: true },
+        select: { name: true, slug: true },
+      });
+      const sso = await tx.ssoConfiguration.findUnique({
+        where: { organizationId },
+        select: { enabled: true },
       });
       await this.email?.enqueue(
         tx,
         normalizedEmail,
         "invitation",
-        { token: rawToken, organizationName: organization.name },
+        {
+          token: rawToken,
+          organizationName: organization.name,
+          organizationSsoUrl: sso?.enabled
+            ? new URL(
+                `/api/v1/auth/sso/${encodeURIComponent(organization.slug)}`,
+                loadEnvironment().JWT_ISSUER,
+              ).toString()
+            : "",
+        },
         { organizationId, actorUserId: actor.userId, verifiedOrganizationScope: true },
       );
       return created;
@@ -399,29 +381,7 @@ export class OrganizationsService {
       }
 
       await this.lockOrganization(tx, invitation.organizationId);
-      if (this.quotas) {
-        await this.quotas.assertResourceCapacity(
-          tx,
-          invitation.organizationId,
-          "max_members",
-          async (client) => {
-            const [members, pendingInvitations] = await Promise.all([
-              client.membership.count({
-                where: { organizationId: invitation.organizationId, status: "ACTIVE" },
-              }),
-              client.invitation.count({
-                where: {
-                  organizationId: invitation.organizationId,
-                  acceptedAt: null,
-                  expiresAt: { gt: now },
-                },
-              }),
-            ]);
-            return members + pendingInvitations;
-          },
-          0,
-        );
-      }
+
 
       const existing = await tx.membership.findUnique({
         where: {
@@ -630,14 +590,7 @@ export class OrganizationsService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockOrganization(tx, organizationId);
       await this.requireManager(user, organizationId, tx);
-      if (this.quotas) {
-        await this.quotas.assertResourceCapacity(
-          tx,
-          organizationId,
-          "max_api_keys",
-          (client) => client.apiKey.count({ where: { organizationId, revokedAt: null } }),
-        );
-      }
+
       const created = await this.apiKeys.create(
         organizationId,
         user.userId,

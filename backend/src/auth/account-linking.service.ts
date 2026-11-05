@@ -1,8 +1,12 @@
-import { ForbiddenException, Injectable, Optional } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Optional,
+} from "@nestjs/common";
 import type { MembershipRole, User } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import type { ResolvedMembership } from "./auth.service";
-import { generateOrgSlug } from "./org-slug.util";
 import { AuditService } from "../audit/audit.service";
 
 export interface FindOrCreateResult {
@@ -11,15 +15,6 @@ export interface FindOrCreateResult {
   created: boolean;
 }
 
-/**
- * AM plan sections 5/6/8 (Account Linking Strategy): the ONE find-or-create
- * path shared by OAuth, SAML, and Magic Link — "reuse AUTH tables... do not
- * create another user store" means these three identity-establishing flows
- * must converge on the exact same user/organization creation logic AUTH's own
- * self-registration (AuthService.register) uses, not three near-duplicates.
- * A brand-new email always creates a new User + personal Organization +
- * OWNER Membership, exactly mirroring AuthService.register's transaction.
- */
 @Injectable()
 export class AccountLinkingService {
   constructor(
@@ -27,14 +22,7 @@ export class AccountLinkingService {
     @Optional() private readonly audit?: AuditService,
   ) {}
 
-  /**
-   * `email` here is ALREADY VERIFIED by the caller's own protocol (the IdP's
-   * OIDC `email_verified` claim, the SAML assertion's issuing IdP, or the
-   * magic-link email round-trip itself) — this method trusts it and marks the
-   * resulting user ACTIVE/emailVerified immediately, unlike password
-   * registration's PENDING_VERIFICATION state (which exists because *that*
-   * flow has no independent proof the email address is reachable yet).
-   */
+  /** OAuth and magic-link identities may join only through an admin invitation. */
   async findOrCreateUserByEmail(
     email: string,
     name: string,
@@ -43,80 +31,38 @@ export class AccountLinkingService {
     const existing = await this.prisma.user.findUnique({
       where: { normalizedEmail },
     });
-
+    if (existing && (existing.status === "SUSPENDED" || existing.status === "DEACTIVATED")) {
+      throw new ForbiddenException("Account is not active");
+    }
+    if (existing?.status === "PENDING_VERIFICATION") {
+      throw new ForbiddenException("Verify your company email before signing in");
+    }
     if (existing) {
-      if (
-        existing.status === "SUSPENDED" ||
-        existing.status === "DEACTIVATED"
-      ) {
-        throw new ForbiddenException("Account is not active");
-      }
       const membership = await this.prisma.membership.findFirst({
-        where: { userId: existing.id, status: "ACTIVE" },
+        where: { userId: existing.id, status: "ACTIVE", organization: { status: "ACTIVE", deletedAt: null } },
         include: { organization: { select: { name: true, slug: true } } },
         orderBy: { joinedAt: "asc" },
       });
-      if (!membership) {
-        throw new ForbiddenException("No active organization membership");
-      }
-      return { user: existing, membership, created: false };
+      if (membership) return { user: existing, membership, created: false };
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const newUser = await tx.user.create({
-        data: {
-          email,
-          normalizedEmail,
-          name,
-          status: "ACTIVE",
-          emailVerified: true,
-          emailVerifiedAt: new Date(),
-        },
-      });
-      const organization = await tx.organization.create({
-        data: {
-          name: `${name}'s Organization`,
-          slug: generateOrgSlug(name),
-          status: "ACTIVE",
-          plan: "FREE",
-        },
-      });
-      const membership = await tx.membership.create({
-        data: {
-          userId: newUser.id,
-          organizationId: organization.id,
-          role: "OWNER",
-          status: "ACTIVE",
-          joinedAt: new Date(),
-        },
-        include: { organization: { select: { name: true, slug: true } } },
-      });
-      await this.audit?.recordForOrganizationInTransaction(tx, organization.id, {
-        actorId: newUser.id,
-        actorType: "user",
-        eventType: "identity.registered",
-        category: "AUTH",
-        severity: "MEDIUM",
-        resourceType: "organization",
-        resourceId: organization.id,
-        metadata: { authMethod: "federated" },
-      });
-      return { user: newUser, membership };
+    const invitations = await this.prisma.invitation.findMany({
+      where: {
+        normalizedEmail,
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+        organization: { status: "ACTIVE", deletedAt: null },
+      },
+      select: { id: true, organizationId: true },
+      take: 2,
     });
-
-    return { ...result, created: true };
+    if (invitations.length !== 1) {
+      throw new ForbiddenException("An unexpired invitation is required to join");
+    }
+    return this.joinFromInvitation(email, name, normalizedEmail, invitations[0]!.id, existing);
   }
 
-  /**
-   * AM plan section 6 "JIT Provisioning": the SAML-specific variant — the
-   * organization is already fixed by which org's SsoConfiguration matched
-   * the request (an `SsoConfiguration` is unique per organization), so
-   * unlike `findOrCreateUserByEmail` this never creates a NEW organization;
-   * it only ensures the user (globally) and their Membership in THIS
-   * specific organization exist, with the role the IdP's group claims map
-   * to. An existing user's role is re-synced on every login (the plan's
-   * "map IdP groups to MCP roles" JIT behavior), not just set once.
-   */
+  /** SAML identifies a workspace; a new or rejoining identity still needs that workspace's invitation. */
   async findOrCreateUserForOrganization(
     email: string,
     name: string,
@@ -126,15 +72,77 @@ export class AccountLinkingService {
     const normalizedEmail = email.toLowerCase().trim();
     const organization = await this.prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
-      select: { name: true, slug: true },
+      select: { name: true, slug: true, status: true, deletedAt: true },
     });
+    if (organization.status !== "ACTIVE" || organization.deletedAt) {
+      throw new ForbiddenException("Workspace is not active");
+    }
 
-    let user = await this.prisma.user.findUnique({
-      where: { normalizedEmail },
+    const existing = await this.prisma.user.findUnique({ where: { normalizedEmail } });
+    if (existing && (existing.status === "SUSPENDED" || existing.status === "DEACTIVATED")) {
+      throw new ForbiddenException("Account is not active");
+    }
+    if (existing?.status === "PENDING_VERIFICATION") {
+      throw new ForbiddenException("Verify your company email before signing in");
+    }
+    if (existing) {
+      const membership = await this.prisma.membership.findUnique({
+        where: { userId_organizationId: { userId: existing.id, organizationId } },
+        include: { organization: { select: { name: true, slug: true, status: true, deletedAt: true } } },
+      });
+      if (membership?.status === "ACTIVE" && membership.organization.status === "ACTIVE" && !membership.organization.deletedAt) {
+        const updated = await this.prisma.membership.update({
+          where: { id: membership.id },
+          data: { role },
+          include: { organization: { select: { name: true, slug: true } } },
+        });
+        return { user: existing, membership: updated, created: false };
+      }
+    }
+
+    const invitation = await this.prisma.invitation.findFirst({
+      where: {
+        organizationId,
+        normalizedEmail,
+        acceptedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true },
     });
-    const created = !user;
-    if (!user) {
-      user = await this.prisma.user.create({
+    if (!invitation) throw new ForbiddenException("An unexpired workspace invitation is required");
+    return this.joinFromInvitation(email, name, normalizedEmail, invitation.id, existing);
+  }
+
+  private async joinFromInvitation(
+    email: string,
+    name: string,
+    normalizedEmail: string,
+    invitationId: string,
+    knownUser: User | null,
+    ssoRole?: MembershipRole,
+  ): Promise<FindOrCreateResult> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "invitations" WHERE id = ${invitationId}::uuid FOR UPDATE`;
+      const invitation = await tx.invitation.findFirst({
+        where: {
+          id: invitationId,
+          normalizedEmail,
+          acceptedAt: null,
+          expiresAt: { gt: new Date() },
+          organization: { status: "ACTIVE", deletedAt: null },
+        },
+        include: {
+          organization: { select: { name: true, slug: true } },
+        },
+      });
+      if (!invitation) throw new ConflictException("Invitation is invalid or already accepted");
+
+      const currentUser = await tx.user.findUnique({ where: { normalizedEmail } });
+      if (currentUser && (currentUser.status === "SUSPENDED" || currentUser.status === "DEACTIVATED")) {
+        throw new ForbiddenException("Account is not active");
+      }
+      const created = !currentUser;
+      const user = currentUser ?? knownUser ?? await tx.user.create({
         data: {
           email,
           normalizedEmail,
@@ -144,26 +152,60 @@ export class AccountLinkingService {
           emailVerifiedAt: new Date(),
         },
       });
-    } else if (user.status === "SUSPENDED" || user.status === "DEACTIVATED") {
-      throw new ForbiddenException("Account is not active");
-    }
+      const priorMembership = await tx.membership.findUnique({
+        where: { userId_organizationId: { userId: user.id, organizationId: invitation.organizationId } },
+      });
+      const joinedAt = new Date();
+      const membership = priorMembership
+        ? await tx.membership.update({
+            where: { id: priorMembership.id },
+            data: {
+              role: ssoRole ?? invitation.role,
+              status: "ACTIVE",
+              invitedBy: invitation.invitedByUserId,
+              invitedAt: invitation.createdAt,
+              joinedAt,
+            },
+            include: { organization: { select: { name: true, slug: true } } },
+          })
+        : await tx.membership.create({
+            data: {
+              userId: user.id,
+              organizationId: invitation.organizationId,
+              role: ssoRole ?? invitation.role,
+              status: "ACTIVE",
+              invitedBy: invitation.invitedByUserId,
+              invitedAt: invitation.createdAt,
+              joinedAt,
+            },
+            include: { organization: { select: { name: true, slug: true } } },
+          });
 
-    const membership = await this.prisma.membership.upsert({
-      where: { userId_organizationId: { userId: user.id, organizationId } },
-      create: {
-        userId: user.id,
-        organizationId,
-        role,
-        status: "ACTIVE",
-        joinedAt: new Date(),
-      },
-      update: { role },
+      const claimed = await tx.invitation.updateMany({
+        where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } },
+        data: { acceptedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw new ConflictException("Invitation has already been accepted");
+
+      await this.audit?.recordForOrganizationInTransaction(tx, invitation.organizationId, {
+        actorId: user.id,
+        actorType: "user",
+        eventType: created ? "identity.registered" : "membership.invitation_accepted",
+        category: created ? "AUTH" : "MEMBERSHIP",
+        severity: "MEDIUM",
+        resourceType: "membership",
+        resourceId: membership.id,
+        metadata: { authMethod: ssoRole ? "saml" : "federated", role: membership.role },
+      });
+      return {
+        user,
+        membership: {
+          organizationId: membership.organizationId,
+          role: membership.role,
+          organization: membership.organization,
+        },
+        created,
+      };
     });
-
-    return {
-      user,
-      membership: { ...membership, organization },
-      created,
-    };
   }
 }

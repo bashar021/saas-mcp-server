@@ -53,16 +53,12 @@ export class UpdateNotificationPreferencesDto {
   @IsOptional() @IsBoolean() emailOnNewDevice?: boolean;
   @IsOptional() @IsBoolean() emailOnPasswordChange?: boolean;
   @IsOptional() @IsBoolean() emailOnApiKeyCreated?: boolean;
-  @IsOptional() @IsBoolean() emailOnInvoicePaid?: boolean;
-  @IsOptional() @IsBoolean() emailOnPaymentFailed?: boolean;
-  @IsOptional() @IsBoolean() emailOnSubscriptionChange?: boolean;
   @IsOptional() @IsBoolean() emailOnMemberJoined?: boolean;
   @IsOptional() @IsBoolean() emailOnMemberRemoved?: boolean;
   @IsOptional() @IsBoolean() emailOnRoleChanged?: boolean;
   @IsOptional() @IsBoolean() emailOnToolPublished?: boolean;
   @IsOptional() @IsBoolean() emailOnToolExecutionFail?: boolean;
   @IsOptional() @IsBoolean() emailOnWebhookDisabled?: boolean;
-  @IsOptional() @IsBoolean() emailProductUpdates?: boolean;
   @IsOptional() @IsBoolean() emailMaintenanceAlerts?: boolean;
 }
 

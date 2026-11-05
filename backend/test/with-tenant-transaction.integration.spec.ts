@@ -35,7 +35,6 @@ describe("withTenantTransaction SET LOCAL reset (live database)", () => {
       {
         organizationId,
         orgSlug: "integration-test",
-        orgPlan: "FREE",
         orgStatus: "ACTIVE",
         userId: "integration",
         role: "MEMBER",
@@ -65,7 +64,6 @@ describe("withTenantTransaction SET LOCAL reset (live database)", () => {
         {
           organizationId,
           orgSlug: "integration-test",
-          orgPlan: "FREE",
           orgStatus: "ACTIVE",
           userId: "integration",
           role: "MEMBER",

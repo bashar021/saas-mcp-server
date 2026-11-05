@@ -54,7 +54,7 @@ export class MfaWebauthnService {
     });
 
     const options = await generateRegistrationOptions({
-      rpName: "MCP SaaS",
+      rpName: "Company MCP",
       rpID: this.rpId(),
       userName: email,
       userDisplayName: name,

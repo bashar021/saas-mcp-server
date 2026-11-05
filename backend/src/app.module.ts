@@ -17,9 +17,7 @@ import { RedisModule } from "./redis/redis.module";
 import { JobsModule } from "./jobs/jobs.module";
 import { EmailModule } from "./email/email.module";
 import { TenantProvisioningModule } from "./organizations/tenant-provisioning.module";
-import { CatalogModule } from "./catalog/catalog.module";
 import { QuotasModule } from "./quotas/quotas.module";
-import { BillingModule } from "./billing/billing.module";
 import { SettingsModule } from "./settings/settings.module";
 import { SearchModule } from "./search/search.module";
 import { WebhookModule } from "./webhooks/webhook.module";
@@ -50,9 +48,7 @@ import { SecurityModule } from "./security/security.module";
     JobsModule,
     EmailModule,
     TenantProvisioningModule,
-    CatalogModule,
     QuotasModule,
-    BillingModule,
     SettingsModule,
     SearchModule,
     WebhookModule,

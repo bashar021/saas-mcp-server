@@ -27,9 +27,6 @@ const ALLOWED_EVENTS = [
   "tenant.deactivated",
   "tenant.suspended",
   "tenant.reactivated",
-  "billing.subscription.active",
-  "billing.subscription.past_due",
-  "billing.subscription.canceled",
 ];
 
 export class CreateWebhookEndpointDto {

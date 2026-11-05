@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
   MembershipRole,
-  OrganizationPlan,
   OrganizationStatus,
 } from "@prisma/client";
 
@@ -10,7 +9,6 @@ export type TenantResolutionSource = "jwt" | "api_key" | "job";
 export interface TenantContext {
   organizationId: string;
   orgSlug: string;
-  orgPlan: OrganizationPlan;
   orgStatus: OrganizationStatus;
   userId: string;
   role: MembershipRole | "SYSTEM";

@@ -1,4 +1,4 @@
-import { IsEmail, IsString, Length, MinLength } from "class-validator";
+import { IsEmail, IsString, Length, Matches, MinLength } from "class-validator";
 
 export class RegisterDto {
   @IsEmail()
@@ -10,5 +10,10 @@ export class RegisterDto {
 
   @IsString()
   @Length(1, 100)
+  @Matches(/\S/)
   name!: string;
+
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/i)
+  invitationToken!: string;
 }

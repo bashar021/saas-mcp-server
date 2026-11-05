@@ -8,7 +8,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 // DB plan section 13 (Query Optimization Infrastructure): >100ms is logged as
 // a warning so slow queries surface during development before they reach
 // production. Does not kill the query — statement_timeout tuning (DB plan
-// section 9) is deferred until a multi-tenant/multi-plan-tier workload exists.
+// section 9) is deferred until measured workspace-scoped query volume requires it.
 const SLOW_QUERY_THRESHOLD_MS = 100;
 
 @Injectable()

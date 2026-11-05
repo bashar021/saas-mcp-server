@@ -7,7 +7,6 @@ describe("TenantContextService", () => {
   const organization = {
     id: organizationId,
     slug: "tenant-a",
-    plan: "FREE" as const,
     status: "ACTIVE" as const,
   };
 
@@ -30,7 +29,6 @@ describe("TenantContextService", () => {
     expect(context).toMatchObject({
       organizationId,
       orgSlug: "tenant-a",
-      orgPlan: "FREE",
       orgStatus: "ACTIVE",
       userId: "user-1",
       resolvedVia: "jwt",

@@ -5,7 +5,6 @@ export const ONBOARDING_STEPS = [
   "team",
   "tool",
   "backend",
-  "plan",
 ] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
