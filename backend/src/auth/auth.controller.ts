@@ -103,7 +103,12 @@ export class AuthController {
   @Post("register")
   @HttpCode(HttpStatus.CREATED)
   register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto.email, dto.password, dto.name);
+    return this.authService.register(
+      dto.email,
+      dto.password,
+      dto.name,
+      dto.invitationToken,
+    );
   }
 
   @Public()

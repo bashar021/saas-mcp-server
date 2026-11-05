@@ -5,10 +5,7 @@
  * add tenant row policies. The identity tables remain explicit transaction
  * callers because authentication and organization discovery include pre-tenant
  * flows; this registry does not silently apply RLS to them.
- * BillingCustomerIndex and BillingSubscriptionIndex are intentionally excluded:
- * they store only opaque Stripe IDs and tenant IDs so signed webhooks and the
- * reconciliation worker can resolve a tenant before opening its RLS transaction.
- * They are system lookup tables and are not exposed by API.
+ * System lookup tables without a canonical organization relation are excluded.
  */
 export const TENANT_SCOPED_MODELS = [
   "Membership",
@@ -27,21 +24,14 @@ export const TENANT_SCOPED_MODELS = [
   "PrivacyPolicy",
   "PrivacyRule",
   "PrivacyAllowedField",
-  "TenantEntitlementOverride",
   "QuotaUsage",
   "QuotaReservation",
-  "BillingCustomer",
-  "Subscription",
-  "Invoice",
-  "PaymentMethod",
-  "CheckoutSession",
   "DsarRequest",
   "FileMetadata",
   "IpAllowlistEntry",
   "IpBlocklistEntry",
   "OnboardingState",
   "OutboxEvent",
-  "StripeEvent",
   "WebhookDelivery",
   "WebhookEndpoint",
 ] as const;
@@ -72,14 +62,8 @@ export const RLS_ENABLED_MODELS = [
   "PrivacyPolicy",
   "PrivacyRule",
   "PrivacyAllowedField",
-  "TenantEntitlementOverride",
   "QuotaUsage",
   "QuotaReservation",
-  "BillingCustomer",
-  "Subscription",
-  "Invoice",
-  "PaymentMethod",
-  "CheckoutSession",
   "DsarRequest",
   "FileMetadata",
   "IpAllowlistEntry",

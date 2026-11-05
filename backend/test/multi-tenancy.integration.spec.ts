@@ -80,7 +80,6 @@ describe("MT organization memberships and invitations (live database)", () => {
       {
         organizationId: user.organizationId,
         orgSlug: "integration-test",
-        orgPlan: "FREE",
         orgStatus: "ACTIVE",
         userId: user.userId,
         role: user.role,

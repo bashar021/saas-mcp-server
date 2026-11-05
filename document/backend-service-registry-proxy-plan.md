@@ -16,7 +16,7 @@
 - Existing DNS pinning, public-address checks, redirect-free HTTPS, method/path validation, body/time/concurrency limits and cancellation remain in the sole executor path.
 - This completes the implementation scope for B22.6. Provider secret-store wiring and production egress controls remain deployment configuration, not application code; adversarial network penetration evidence is a release assurance item.
 **Owner:** BACK. **Prerequisites:** TENANT, RBAC, GW, AUDIT. **Consumers:** TOOL, MCPRT.
-**Scope:** tenant-owned registration of upstream HTTP services and a constrained executor boundary. General-purpose, multi-backend SaaS; no Carrum integration or destination-specific authentication behavior.
+**Scope:** workspace-owned registration of approved company services and a constrained executor boundary. Each upstream declares its own credential contract; provider-specific product assumptions are excluded.
 
 **Tenant schema contract:** `BackendService.organizationId`, tenant-scoped uniqueness, same-organization Tool references, lifecycle and RLS eligibility follow the normative [B20.4 data-model contract](data-isolation-architecture-plan.md#tenant-data-model-contracts--b204-2026-10-31). Create the Prisma model/migration only after that contract and the credential-reference decision are reflected in the schema review.
 

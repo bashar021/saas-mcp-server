@@ -4,8 +4,8 @@ import { PermissionsGuard } from "../rbac/permissions.guard";
 import { RequirePermissions } from "../rbac/require-permissions.decorator";
 import { QuotaService } from "./quota.service";
 
-@ApiTags("quotas")
-@Controller("quotas")
+@ApiTags("usage")
+@Controller("usage")
 @UseGuards(PermissionsGuard)
 export class QuotasController {
   constructor(private readonly quotas: QuotaService) {}

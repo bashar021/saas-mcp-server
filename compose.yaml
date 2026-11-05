@@ -44,7 +44,7 @@ services:
       # means a fresh ephemeral signing key every container start (fine for
       # this dev compose stack; refused by environment.ts in production).
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:4100/}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-mcp-saas}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-company-mcp}
       JWT_ACCESS_TOKEN_TTL_SECONDS: ${JWT_ACCESS_TOKEN_TTL_SECONDS:-900}
       JWT_REFRESH_TOKEN_TTL_DAYS: ${JWT_REFRESH_TOKEN_TTL_DAYS:-7}
       JWT_REMEMBER_ME_REFRESH_TOKEN_TTL_DAYS: ${JWT_REMEMBER_ME_REFRESH_TOKEN_TTL_DAYS:-30}
@@ -154,7 +154,7 @@ services:
     image: prometheuscommunity/postgres-exporter:v0.20.1
     restart: unless-stopped
     environment:
-      DATA_SOURCE_URI: mcp:5432/${POSTGRES_DB:-mcp_saas}?sslmode=disable
+      DATA_SOURCE_URI: mcp:5432/${POSTGRES_DB:-mcp_company}?sslmode=disable
       DATA_SOURCE_USER: ${POSTGRES_EXPORTER_USER:-mcp_exporter}
       DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?Set a local PostgreSQL exporter password in backend/.env}
     depends_on:

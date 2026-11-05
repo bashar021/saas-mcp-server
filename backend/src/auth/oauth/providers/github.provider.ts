@@ -68,7 +68,7 @@ export class GitHubOAuthProvider implements OAuthProviderAdapter {
     const authHeaders = {
       Authorization: `Bearer ${tokens.access_token}`,
       Accept: "application/vnd.github+json",
-      "User-Agent": "mcp-saas-backend",
+      "User-Agent": "company-mcp-server",
     };
 
     const userResponse = await fetch(

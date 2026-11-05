@@ -12,11 +12,8 @@ import { PrismaService } from "../database/prisma.service";
 import { SessionService } from "../session/session.service";
 import { AuthMetricsService } from "./auth-metrics.service";
 import { EmailDeliveryService } from "../email/email-delivery.service";
-import { OutboxService } from "../jobs/outbox.service";
-import { loadEnvironment } from "../config/environment";
 import { PasswordService } from "./password.service";
 import { TokenService, type AccessTokenPayload } from "./token.service";
-import { generateOrgSlug } from "./org-slug.util";
 import { IpSecurityService } from "../ip-security/ip-security.service";
 import { AuditService } from "../audit/audit.service";
 import { withOrganizationTransaction } from "../database/with-tenant-transaction";
@@ -90,7 +87,6 @@ export class AuthService {
     private readonly metrics: AuthMetricsService,
     @Optional() private readonly ipSecurity?: IpSecurityService,
     @Optional() private readonly email?: EmailDeliveryService,
-    @Optional() private readonly outbox?: OutboxService,
     @Optional() private readonly audit?: AuditService,
   ) {}
 
@@ -427,96 +423,157 @@ export class AuthService {
     email: string,
     password: string,
     name: string,
+    invitationToken: string,
   ): Promise<RegisterResult> {
     const normalizedEmail = this.normalizeEmail(email);
-    const existing = await this.prisma.user.findUnique({
-      where: { normalizedEmail },
-    });
-
-    if (existing) {
-      // Do not reveal whether the email exists — same response either way.
-      this.logger.warn(
-        `Registration attempt for existing email: ${normalizedEmail}`,
-      );
-      this.metrics.registrationTotal.inc({ status: "duplicate" });
-      return {
-        user: { id: "redacted", name, email },
-        message:
-          "If this email is not already registered, a verification email has been sent.",
-      };
-    }
-
     this.passwordService.validateStrength(password);
     const passwordHash = await this.passwordService.hash(password);
     const verificationToken = this.generateSecureToken();
 
     const user = await this.prisma.$transaction(async (tx) => {
-      const newUser = await tx.user.create({
+      const invitation = await tx.invitation.findFirst({
+        where: {
+          tokenHash: this.hashToken(invitationToken),
+          normalizedEmail,
+          acceptedAt: null,
+          expiresAt: { gt: new Date() },
+          organization: { status: "ACTIVE", deletedAt: null },
+        },
+        include: { organization: { select: { id: true } } },
+      });
+      if (!invitation) {
+        throw new UnauthorizedException("Invitation is invalid or expired");
+      }
+
+      const claimed = await tx.invitation.updateMany({
+        where: {
+          id: invitation.id,
+          acceptedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { acceptedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException("Invitation has already been accepted");
+      }
+
+      const existingUser = await tx.user.findUnique({ where: { normalizedEmail } });
+      if (existingUser && (existingUser.status === "SUSPENDED" || existingUser.status === "DEACTIVATED")) {
+        throw new ForbiddenException("Account is not active");
+      }
+      const existingMembership = existingUser
+        ? await tx.membership.findUnique({
+            where: { userId_organizationId: { userId: existingUser.id, organizationId: invitation.organizationId } },
+          })
+        : null;
+      const bootstrapOwner = Boolean(
+        existingUser &&
+          existingUser.status === "PENDING_VERIFICATION" &&
+          !existingUser.passwordHash &&
+          existingMembership?.status === "ACTIVE" &&
+          existingMembership.role === "OWNER" &&
+          invitation.role === "OWNER" &&
+          invitation.invitedByUserId === existingUser.id,
+      );
+      if (existingMembership?.status === "ACTIVE" && !bootstrapOwner) {
+        throw new ConflictException("This account is already a member of the workspace");
+      }
+      const newUser = existingUser ?? await tx.user.create({
         data: {
           email,
           normalizedEmail,
-          name,
+          name: name.trim(),
           passwordHash,
           status: "PENDING_VERIFICATION",
           verificationToken: this.hashToken(verificationToken),
           verificationExpiry: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
         },
       });
-
-      const org = await tx.organization.create({
-        data: {
-          name: `${name}'s Organization`,
-          slug: generateOrgSlug(name),
-          status: loadEnvironment().JOBS_ENABLED ? "PENDING_SETUP" : "ACTIVE",
-          plan: "FREE",
-        },
-      });
-
-      await tx.membership.create({
-        data: {
+      const needsVerification = !newUser.emailVerified;
+      if (existingUser && (!existingUser.passwordHash || needsVerification)) {
+        await tx.user.update({
+          where: { id: newUser.id },
+          data: {
+            ...(needsVerification ? { status: "PENDING_VERIFICATION" as const } : {}),
+            passwordHash,
+            ...(needsVerification
+              ? {
+                  verificationToken: this.hashToken(verificationToken),
+                  verificationExpiry: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
+                }
+              : {}),
+          },
+        });
+      } else if (existingUser?.status === "PENDING_VERIFICATION") {
+        await tx.user.update({ where: { id: newUser.id }, data: { status: "ACTIVE" } });
+      }
+      const membership = await tx.membership.upsert({
+        where: { userId_organizationId: { userId: newUser.id, organizationId: invitation.organizationId } },
+        create: {
           userId: newUser.id,
-          organizationId: org.id,
-          role: "OWNER",
+          organizationId: invitation.organizationId,
+          role: invitation.role,
           status: "ACTIVE",
+          invitedBy: invitation.invitedByUserId,
+          invitedAt: invitation.createdAt,
+          joinedAt: new Date(),
+        },
+        update: {
+          role: invitation.role,
+          status: "ACTIVE",
+          invitedBy: invitation.invitedByUserId,
+          invitedAt: invitation.createdAt,
           joinedAt: new Date(),
         },
       });
 
-      await this.audit?.recordForOrganizationInTransaction(tx, org.id, {
-        actorId: newUser.id,
-        actorType: "user",
-        eventType: "identity.registered",
-        category: "AUTH",
-        severity: "MEDIUM",
-        resourceType: "organization",
-        resourceId: org.id,
-        metadata: { authMethod: "password" },
-      });
+      await this.audit?.recordForOrganizationInTransaction(
+        tx,
+        invitation.organizationId,
+        {
+          actorId: newUser.id,
+          actorType: "user",
+          eventType: existingUser ? "membership.invitation_accepted" : "identity.registered",
+          category: existingUser ? "MEMBERSHIP" : "AUTH",
+          severity: "MEDIUM",
+          resourceType: "membership",
+          resourceId: membership.id,
+          metadata: { authMethod: "password" },
+        },
+      );
 
-      await this.outbox?.recordInTransaction(tx, {
-        eventType: "tenant.provision",
-        schemaVersion: 1,
-        organizationId: org.id,
-        actorUserId: newUser.id,
-        payload: { organizationId: org.id },
-      });
+      if (!existingUser || !existingUser.passwordHash || needsVerification) {
+        await tx.passwordHistory.create({ data: { userId: newUser.id, passwordHash } });
+      }
+      if (needsVerification) {
+        await this.email?.enqueue(tx, normalizedEmail, "verification", { token: verificationToken });
+      }
 
-      await tx.passwordHistory.create({
-        data: { userId: newUser.id, passwordHash },
-      });
-      await this.email?.enqueue(tx, normalizedEmail, "verification", {
-        token: verificationToken,
-      });
+      await this.audit?.recordForOrganizationInTransaction(
+        tx,
+        invitation.organizationId,
+        {
+          actorId: newUser.id,
+          actorType: "user",
+          eventType: "membership.invitation_accepted",
+          category: "MEMBERSHIP",
+          severity: "MEDIUM",
+          resourceType: "membership",
+          resourceId: newUser.id,
+          metadata: { role: invitation.role },
+        },
+      );
 
-      return newUser;
+      return { user: newUser, needsVerification };
     });
 
     this.metrics.registrationTotal.inc({ status: "success" });
 
     return {
-      user: { id: user.id, name: user.name, email: user.email },
-      message:
-        "If this email is not already registered, a verification email has been sent.",
+      user: { id: user.user.id, name: user.user.name, email: user.user.email },
+      message: user.needsVerification
+        ? "Your invitation is accepted. Check your company email to verify your account."
+        : "Your invitation is accepted. Sign in with your company account.",
     };
   }
 

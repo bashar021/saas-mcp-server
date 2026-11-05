@@ -113,28 +113,8 @@ export function configureApplication(
     }),
   );
   app.use(
-    "/api/v1/billing/webhooks/stripe",
-    json({
-      limit: "1mb",
-      verify: (request, _response, body) => {
-        (request as typeof request & { rawBody?: Buffer }).rawBody =
-          Buffer.from(body);
-      },
-    }),
-  );
-  app.use(
     json({
       limit: environment.REQUEST_BODY_LIMIT,
-      verify: (request, _response, body) => {
-        if (
-          (
-            request as typeof request & { originalUrl?: string }
-          ).originalUrl?.includes("/billing/webhooks/stripe")
-        ) {
-          (request as typeof request & { rawBody?: Buffer }).rawBody =
-            Buffer.from(body);
-        }
-      },
     }),
   );
   app.use(
@@ -200,7 +180,7 @@ export function configureApplication(
 
   if (environment.NODE_ENV !== "production") {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle("MCP SaaS API")
+      .setTitle("Company MCP Server API")
       .setDescription("Management and platform REST API")
       .setVersion(environment.APP_VERSION)
       .addBearerAuth()

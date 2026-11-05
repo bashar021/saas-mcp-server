@@ -5,7 +5,7 @@ const tracer = trace.getTracer("mcp-server");
 /**
  * observability-stack-plan.md section 16 (Custom Spans). No business logic
  * exists yet to instrument meaningfully (the plan's own high-value examples
- * — tool execution, webhook delivery, Stripe calls, auth flows — all belong
+ * — tool execution, webhook delivery, auth flows — all belong
  * to modules that are not built); this utility ships now so each domain
  * module wraps its own variable-latency operations with it as it lands,
  * rather than every module reinventing the pattern.

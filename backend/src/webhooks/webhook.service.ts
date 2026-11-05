@@ -24,7 +24,6 @@ import { withTenantTransaction } from "../database/with-tenant-transaction";
 import { requireTenantContext } from "../database/tenant-context.store";
 import { JobHandlerRegistry } from "../jobs/job-handler.registry";
 import { QuotaService } from "../quotas/quota.service";
-import { EntitlementService } from "../catalog/entitlement.service";
 import { loadEnvironment } from "../config/environment";
 import {
   CreateWebhookEndpointDto,
@@ -51,9 +50,6 @@ const DELIVERABLE_EVENTS = new Set([
   "tenant.deactivated",
   "tenant.suspended",
   "tenant.reactivated",
-  "billing.subscription.active",
-  "billing.subscription.past_due",
-  "billing.subscription.canceled",
 ]);
 const MAX_ATTEMPTS = 7;
 const AUTO_DISABLE_FAILURES = 50;
@@ -250,7 +246,6 @@ export class WebhookService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly handlers: JobHandlerRegistry,
     private readonly audit: AuditService,
-    private readonly entitlements: EntitlementService,
     private readonly quotas: QuotaService,
   ) {}
 
@@ -259,7 +254,6 @@ export class WebhookService implements OnModuleInit {
   }
 
   async createEndpoint(actorId: string, dto: CreateWebhookEndpointDto) {
-    await this.entitlements.requireFeature("webhooks");
     try {
       validateEventSubscriptions(dto.events);
     } catch (error) {
@@ -434,7 +428,6 @@ export class WebhookService implements OnModuleInit {
   }
 
   async sendTest(actorId: string, endpointId: string) {
-    await this.entitlements.requireFeature("webhooks");
     const { organizationId } = requireTenantContext();
     const idempotencyKey = `whtest:${randomBytes(16).toString("hex")}`;
     await this.quotas.reserve(
@@ -724,7 +717,7 @@ export class WebhookService implements OnModuleInit {
       );
       const response = await deliverHttps(url, address, payload, {
         "content-type": "application/json",
-        "user-agent": "MCP-SaaS-Webhooks/1.0",
+        "user-agent": "Company-MCP-Webhooks/1.0",
         "x-webhook-id": delivery.eventId,
         "x-webhook-timestamp": String(timestamp),
         "x-webhook-signature": `t=${timestamp},${signatures.join(",")}`,

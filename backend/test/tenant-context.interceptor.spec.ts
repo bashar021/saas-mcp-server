@@ -12,7 +12,6 @@ describe("TenantContextInterceptor", () => {
   const tenant: TenantContext = Object.freeze({
     organizationId,
     orgSlug: "tenant-a",
-    orgPlan: "FREE",
     orgStatus: "ACTIVE",
     userId: "user-1",
     role: "MEMBER",

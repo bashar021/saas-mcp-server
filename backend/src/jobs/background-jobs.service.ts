@@ -235,7 +235,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     if (!event.organizationId) return work();
     const organization = await this.prisma.organization.findUnique({
       where: { id: event.organizationId },
-      select: { id: true, slug: true, plan: true, status: true },
+      select: { id: true, slug: true, status: true },
     });
     const isProvisioning =
       event.eventType === "tenant.provision" &&
@@ -251,7 +251,6 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         {
           organizationId: organization.id,
           orgSlug: organization.slug,
-          orgPlan: organization.plan,
           orgStatus: organization.status,
           userId: "",
           role: "SYSTEM",
@@ -275,7 +274,6 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       {
         organizationId: organization.id,
         orgSlug: organization.slug,
-        orgPlan: organization.plan,
         orgStatus: organization.status,
         userId: membership.userId,
         role: membership.role,
@@ -292,12 +290,6 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       const event = await tx.outboxEvent.findUnique({ where: { id } });
       if (!event || event.status === "COMPLETE") return;
       await tx.outboxEvent.update({ where: { id }, data: { status: "DEAD", lastErrorCode: reason } });
-      if (event.eventType === "billing.stripe.event") {
-        const payload = event.payload as { stripeEventId?: unknown };
-        if (typeof payload.stripeEventId === "string") {
-          await tx.stripeEvent.updateMany({ where: { id: payload.stripeEventId }, data: { status: "DEAD", lastErrorCode: reason } });
-        }
-      }
     });
   }
 }

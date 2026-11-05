@@ -20,8 +20,8 @@ This runbook covers initial response for a suspected compromise or security defe
 
 1. Deploy a reviewed immutable artifact and verify `/health/live`, `/health/ready`, database role posture, authentication, tenant isolation, and the affected operation. Use the deployment rollback procedure if the health gate fails; do not roll back the database independently.
 2. Monitor errors, denied requests, credential use, and relevant audit events through the recovery window. Document the monitoring owner and end time.
-3. Counsel and the designated privacy owner decide whether customers, regulators, law enforcement, or other parties must be notified, which facts can be shared, and by when. Do not infer a statutory deadline from this runbook.
-4. Close only after containment, recovery, evidence custody, customer-impact assessment, follow-up owners, and due dates are documented. Schedule a blameless review and update controls/runbooks.
+3. Counsel and the designated privacy owner decide whether affected people, regulators, law enforcement, or other parties must be notified, which facts can be shared, and by when. Do not infer a statutory deadline from this runbook.
+4. Close only after containment, recovery, evidence custody, impact assessment, follow-up owners, and due dates are documented. Schedule a blameless review and update controls/runbooks.
 
 ## Required incident record
 

@@ -1,6 +1,5 @@
 import {
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -8,7 +7,6 @@ import type { Prisma, QuotaReservation, QuotaReservationStatus } from "@prisma/c
 import { PrismaService } from "../database/prisma.service";
 import { requireTenantContext } from "../database/tenant-context.store";
 import { withTenantTransaction } from "../database/with-tenant-transaction";
-import { EntitlementService } from "../catalog/entitlement.service";
 
 const MAX_RESERVATION_MS = 60 * 60 * 1000;
 
@@ -30,34 +28,7 @@ function startOfPeriod(now: Date, period: QuotaPeriod): Date {
 export class QuotaService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly entitlements: EntitlementService,
   ) {}
-
-  async assertResourceCapacity(
-    tx: Prisma.TransactionClient,
-    organizationId: string,
-    key: string,
-    getCurrentUsage: (tx: Prisma.TransactionClient) => Promise<number>,
-    addition = 1,
-  ): Promise<void> {
-    if (!Number.isSafeInteger(addition) || addition < 0) {
-      throw new TypeError("Invalid quota usage");
-    }
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organizationId}:${key}`}, 0))::text`;
-    const currentUsage = await getCurrentUsage(tx);
-    if (!Number.isSafeInteger(currentUsage) || currentUsage < 0) {
-      throw new TypeError("Invalid quota usage");
-    }
-    const limit = await this.entitlements.quotaLimitInTransaction(tx, organizationId, key);
-    if (limit !== -1 && currentUsage + addition > limit) {
-      throw new ForbiddenException({
-        code: "QUOTA_EXCEEDED",
-        quota: key,
-        limit,
-        usage: currentUsage,
-      });
-    }
-  }
 
   async reserve(
     key: string,
@@ -97,17 +68,8 @@ export class QuotaService {
         update: {},
       });
       await this.expirePendingReservations(tx, organizationId, now, key);
-      const limit = await this.entitlements.quotaLimitInTransaction(tx, organizationId, key);
       const current = await tx.quotaUsage.findUniqueOrThrow({ where: { id: usage.id } });
       const requested = BigInt(amount);
-      if (limit !== -1 && current.used + current.reserved + requested > BigInt(limit)) {
-        throw new ForbiddenException({
-          code: "QUOTA_EXCEEDED",
-          quota: key,
-          limit,
-          usage: Number(current.used + current.reserved),
-        });
-      }
       const reservation = await tx.quotaReservation.create({
         data: {
           organizationId,
@@ -134,29 +96,23 @@ export class QuotaService {
 
   async listCurrentUsage() {
     const { organizationId } = requireTenantContext();
-    const [entitlements, usage] = await Promise.all([
-      this.entitlements.resolveCurrent(),
-      withTenantTransaction(this.prisma, async (tx) => {
+    const usage = await withTenantTransaction(this.prisma, async (tx) => {
         await this.expirePendingReservations(tx, organizationId, new Date());
         return tx.quotaUsage.findMany({
           where: { organizationId, periodStart: { gte: startOfPeriod(new Date(), "month") } },
           select: { quotaKey: true, periodStart: true, used: true, reserved: true },
           orderBy: [{ periodStart: "desc" }, { quotaKey: "asc" }],
         });
-      }),
-    ]);
+      });
     const current = new Map(usage.map((item) => [item.quotaKey, item]));
-    return Object.entries(entitlements.quota).map(([key, rawLimit]) => {
-      const limit = Number(rawLimit);
-      const row = current.get(key);
+    return [...current.entries()].map(([key, row]) => {
       const used = Number(row?.used ?? 0n);
       const reserved = Number(row?.reserved ?? 0n);
       return {
         key,
-        limit,
+        periodStart: row.periodStart,
         used,
         reserved,
-        remaining: limit === -1 ? -1 : Math.max(0, limit - used - reserved),
       };
     });
   }

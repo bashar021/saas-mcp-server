@@ -115,6 +115,9 @@ function render(template: EmailTemplate, data: Record<string, string>) {
     .replace(/[\r\n\x00-\x1f\x7f]/g, " ")
     .slice(0, 120);
   const organization = escapeHtml(organizationName);
+  const organizationSsoUrl = data.organizationSsoUrl
+    ? escapeHtml(data.organizationSsoUrl)
+    : "";
   const copy: Record<EmailTemplate, { subject: string; intro: string }> = {
     verification: {
       subject: "Verify your email",
@@ -131,12 +134,18 @@ function render(template: EmailTemplate, data: Record<string, string>) {
     },
     invitation: {
       subject: `Invitation to ${organizationName}`,
-      intro: `You were invited to join ${organization}. Use this one-time invitation token:`,
+      intro: `You were invited to join ${organization}. Create your account with this one-time invitation token. If you already have an account, use company sign-in:`,
     },
   };
   const selected = copy[template];
-  const text = `${selected.intro}\n\n${data.token ?? ""}\n\nThis token expires soon. If you did not request this message, ignore it.`;
-  const html = `<p>${escapeHtml(selected.intro)}</p><p><code>${token}</code></p><p>This token expires soon. If you did not request this message, ignore it.</p>`;
+  const ssoText = template === "invitation" && data.organizationSsoUrl
+    ? `\n\nCompany SSO: ${data.organizationSsoUrl}`
+    : "";
+  const ssoHtml = template === "invitation" && organizationSsoUrl
+    ? `<p><a href="${organizationSsoUrl}">Continue with company SSO</a></p>`
+    : "";
+  const text = `${selected.intro}\n\n${data.token ?? ""}${ssoText}\n\nThis token expires soon. If you did not request this message, ignore it.`;
+  const html = `<p>${escapeHtml(selected.intro)}</p><p><code>${token}</code></p>${ssoHtml}<p>This token expires soon. If you did not request this message, ignore it.</p>`;
   return { subject: selected.subject, text, html };
 }
 
@@ -207,7 +216,7 @@ export class EmailDeliveryService {
       subject: message.subject,
       text: message.text,
       html: message.html,
-      messageId: `<${event.id}@mcp-saas>`,
+      messageId: `<${event.id}@company-mcp>`,
     });
   }
 }

@@ -12,7 +12,7 @@ describe("TokenService + JwtVerificationService round trip", () => {
       NODE_ENV: "test",
       DATABASE_URL: "postgresql://test:test@localhost:5432/test",
       JWT_ISSUER: "https://mcp.test/",
-      JWT_AUDIENCE: "mcp-saas-test",
+      JWT_AUDIENCE: "company-mcp-test",
     });
     delete process.env.JWT_PRIVATE_KEY_PEM;
     delete process.env.JWT_PUBLIC_KEY_PEM;

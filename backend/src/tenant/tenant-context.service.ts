@@ -44,7 +44,7 @@ export class TenantContextService {
 
     const organization = await this.prisma.organization.findUnique({
       where: { id: principal.organizationId },
-      select: { id: true, slug: true, plan: true, status: true },
+      select: { id: true, slug: true, status: true },
     });
 
     // Same denial for missing and inactive organizations avoids exposing which
@@ -56,7 +56,6 @@ export class TenantContextService {
     return Object.freeze({
       organizationId: organization.id,
       orgSlug: organization.slug,
-      orgPlan: organization.plan,
       orgStatus: organization.status,
       userId: principal.userId,
       role: principal.role,
@@ -80,7 +79,7 @@ export class TenantContextService {
 
     const organization = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { id: true, slug: true, plan: true, status: true },
+      select: { id: true, slug: true, status: true },
     });
     if (!organization || organization.status !== "ACTIVE") {
       throw new ForbiddenException("Organization is not active");
@@ -89,7 +88,6 @@ export class TenantContextService {
     const context: TenantContext = Object.freeze({
       organizationId: organization.id,
       orgSlug: organization.slug,
-      orgPlan: organization.plan,
       orgStatus: organization.status,
       userId: "system",
       role: "SYSTEM",

@@ -3,10 +3,7 @@ import * as argon2 from "argon2";
 
 /**
  * DB plan section 11 (Seed Data Orchestration). This is the dependency-ordered
- * runner framework, not a full seed catalog: the plan's "all environments"
- * reference data (billing catalog, consent versions, data classifications,
- * ROPA entries, sub-processors) belongs to modules that do not exist yet
- * (Billing, Compliance). Only the development-only identity fixture is seeded
+ * runner framework, not a full seed catalog. Only the development-only identity fixture is seeded
  * today; add further seed modules to SEEDS as their owning module lands.
  *
  * Idempotent: every seed uses upsert, so running this twice is the same as
@@ -28,7 +25,6 @@ async function seedDevIdentityFixture(prisma: PrismaClient): Promise<void> {
     create: {
       name: "Local Dev Org",
       slug: "local-dev",
-      plan: "FREE",
       status: "ACTIVE",
     },
     update: {},

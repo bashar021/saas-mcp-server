@@ -45,7 +45,6 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
   let tenantContext: TenantContext;
   const magicLinkEmails: string[] = [];
   const magicLinkedUserIds: string[] = [];
-  const magicLinkedOrganizationIds: string[] = [];
   const magicLinkOutboxEventIds: string[] = [];
 
   const inTenant = <T>(work: () => T): T => runWithTenant(tenantContext, work);
@@ -92,7 +91,6 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
     tenantContext = {
       organizationId,
       orgSlug: organization.slug,
-      orgPlan: organization.plan,
       orgStatus: organization.status,
       userId,
       role: "OWNER",
@@ -152,14 +150,14 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
     await prisma.magicLinkToken.deleteMany({
       where: { email: { in: magicLinkEmails } },
     });
+    if (magicLinkEmails.length) {
+      await prisma.invitation.deleteMany({
+        where: { normalizedEmail: { in: magicLinkEmails.map((email) => email.toLowerCase()) } },
+      });
+    }
     if (magicLinkedUserIds.length) {
       await prisma.user.deleteMany({
         where: { id: { in: magicLinkedUserIds } },
-      });
-    }
-    if (magicLinkedOrganizationIds.length) {
-      await prisma.organization.deleteMany({
-        where: { id: { in: magicLinkedOrganizationIds } },
       });
     }
     if (magicLinkOutboxEventIds.length) {
@@ -222,6 +220,18 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
     it("requests a link, consumes the logged token exactly once, and rejects a second use", async () => {
       const email = `magiclink-${Date.now()}@example.com`;
       magicLinkEmails.push(email);
+      const invitationRawToken = randomBytes(32).toString("hex");
+      await prisma.invitation.create({
+        data: {
+          email,
+          normalizedEmail: email.toLowerCase(),
+          organizationId,
+          role: "MEMBER",
+          invitedByUserId: userId,
+          tokenHash: createHash("sha256").update(invitationRawToken).digest("hex"),
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
       const requestedAt = new Date();
       await magicLinkService.request(email, "127.0.0.1");
 
@@ -264,7 +274,7 @@ describe("API Key, Magic Link, TOTP, and Recovery Codes (live database)", () => 
       if (outcome.kind !== "success") throw new Error("expected success");
       expect(outcome.loginResult.user.email).toBe(email);
       magicLinkedUserIds.push(outcome.loginResult.user.id);
-      magicLinkedOrganizationIds.push(outcome.loginResult.organization.id);
+      expect(outcome.loginResult.organization.id).toBe(organizationId);
 
       await expect(
         magicLinkService.consume(token, {

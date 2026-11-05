@@ -66,7 +66,6 @@ describe("WebAuthn MFA against a synthetic authenticator", () => {
     tenantContext = {
       organizationId,
       orgSlug: organization.slug,
-      orgPlan: organization.plan,
       orgStatus: organization.status,
       userId,
       role: "OWNER",
