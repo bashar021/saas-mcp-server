@@ -156,8 +156,3 @@ Gateway changes do not alter the database schema. For deployment rollback, retai
 ## Plan order
 
 See [`document/modules.md`](document/modules.md), [`document/implementation-status.html`](document/implementation-status.html), and the repository's `document/*-plan.md` files. SCAF, PG, and GW have delivered their bounded gates; later modules remain pending until separately implemented and verified.
-
-
-
-service-owner@mcp.local
-REDACTED
